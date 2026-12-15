@@ -135,7 +135,7 @@ int main(int argc, char **argv) {
 	int pointer = make_pointer();
 	int tablet = make_tablet();
 
-	char kn[64], pn[64], tn[64];
+	char kn[300], pn[300], tn[300];
 	event_node(keyboard, kn, sizeof kn);
 	event_node(pointer, pn, sizeof pn);
 	event_node(tablet, tn, sizeof tn);

@@ -1,0 +1,12 @@
+{
+	// Plain JavaScript for the Linux machine: Ubuntu's Node.js can't run .ts files (built without
+	// type stripping), and it has no npm. Output: build/agent/{agent/src,src/core}/*.js
+	"extends": "./tsconfig.json",
+	"compilerOptions": {
+		"noEmit": false,
+		"rewriteRelativeImportExtensions": true,
+		"rootDir": "..",
+		"outDir": "../build/agent"
+	},
+	"exclude": ["src/**/*.test.ts", "../src/core/**/*.test.ts"]
+}

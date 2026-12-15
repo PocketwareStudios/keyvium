@@ -29,12 +29,12 @@ export class Uinput {
 		return new Promise((resolve, reject) => {
 			const lines = createInterface({ input: child.stdout });
 			child.on('error', reject);
-			child.on('exit', (code) => reject(new Error(`mnm-uinput exited (${code}): ${stderr.trim()}`)));
+			child.on('close', (code) => reject(new Error(stderr.trim() || `mnm-uinput exited (${code})`)));
 			lines.once('line', (line) => {
 				const m = /^ready keyboard=(\S+) pointer=(\S+) tablet=(\S+)$/.exec(line);
 				if (!m) return reject(new Error(`mnm-uinput: unexpected "${line}"`));
-				child.removeAllListeners('exit');
-				child.on('exit', (code) => {
+				child.removeAllListeners('close');
+				child.on('close', (code) => {
 					if (code) console.error(`mnm-uinput exited (${code}): ${stderr.trim()}`);
 				});
 				resolve(new Uinput(child, { keyboard: m[1], pointer: m[2], tablet: m[3] }));

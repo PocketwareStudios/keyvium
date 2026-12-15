@@ -22,16 +22,31 @@ const { values: opts } = parseArgs({
 	}
 });
 
-const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const helper = join(root, 'build', 'mnm-uinput');
-if (!existsSync(helper)) {
-	console.error(`${helper} is missing: run linux/build.sh`);
+// build/mnm-uinput, found by going up from this file: agent/src/ in the repo, agent/agent/src/ once deployed.
+function findHelper(): string | undefined {
+	if (process.env.MNM_UINPUT) return process.env.MNM_UINPUT;
+	let dir = dirname(fileURLToPath(import.meta.url));
+	for (let i = 0; i < 4; i++) {
+		dir = dirname(dir);
+		const candidate = join(dir, 'build', 'mnm-uinput');
+		if (existsSync(candidate)) return candidate;
+	}
+}
+const helper = findHelper();
+if (!helper) {
+	console.error('build/mnm-uinput is missing: run linux/build.sh (or set MNM_UINPUT)');
 	process.exit(1);
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-const ui = await Uinput.start(helper);
+let ui: Uinput;
+try {
+	ui = await Uinput.start(helper);
+} catch (e) {
+	console.error((e as Error).message);
+	process.exit(1);
+}
 console.log('devices:', ui.nodes);
 
 const readers = opts.verify

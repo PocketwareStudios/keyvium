@@ -23,6 +23,29 @@ The first time, turn on **Mister Net Mouse** in System Settings › Privacy & Se
 Accessibility. Capture then starts by itself. Signing with a stable certificate keeps that permission
 across rebuilds. Logs go to `~/Library/Logs/MisterNetMouse.log`.
 
+## Run it (Ubuntu agent)
+
+The agent is built on the Mac and copied over SSH (Ubuntu's Node.js can't run TypeScript and comes
+without npm); the uinput helper is compiled on the Ubuntu machine (needs `gcc`).
+
+```sh
+agent/deploy.sh <host>          # on the Mac: tsc → build/agent, rsync, compile build/mnm-uinput there
+```
+
+Then once, on the Ubuntu machine, in a terminal (asks for your password):
+
+```sh
+~/.local/share/mister-net-mouse/linux/setup-uinput.sh
+```
+
+It loads `uinput` at boot and installs `linux/60-mister-net-mouse.rules`, which gives the user logged
+in to the desktop access to `/dev/uinput` (udev `uaccess`, no `input` group, no logout). Then:
+
+```sh
+node ~/.local/share/mister-net-mouse/agent/agent/src/spike.js --verify          # square, jump to middle, tap Shift
+node ~/.local/share/mister-net-mouse/agent/agent/src/spike.js --type "hello"    # also types (focus a text field)
+```
+
 ## Layout
 
 | Path | What |
@@ -32,6 +55,8 @@ across rebuilds. Logs go to `~/Library/Logs/MisterNetMouse.log`.
 | `Sources/InputCapture/` | Swift: the event tap (`InputTap.swift`) and the display list (`Screens.swift`). |
 | `Sources/MisterNetMouse/` | The macOS app: hosts the bundle, installs `__mnm`, `--snapshot`. |
 | `macos/Info.plist`, `run.sh` | App bundle and build script (`build/Mister Net Mouse.app`). |
+| `linux/` | `uinput.c` (virtual keyboard, pointer and tablet; line commands on stdin), the udev rule, setup and build scripts. |
+| `agent/` | The Ubuntu agent (TypeScript, compiled to JS by `deploy.sh`): `uinput.ts` drives the helper, `evdev.ts` reads events back, `spike.ts`. |
 
 ## Features (v1)
 
@@ -66,6 +91,7 @@ across rebuilds. Logs go to `~/Library/Logs/MisterNetMouse.log`.
 
 ## Decisions
 
+- 2026-12-15: **uinput** on Ubuntu (works on Wayland and X11), access through udev `uaccess`.
 - 2026-12-15: **Ubuntu runs a headless agent** (option 1b below) for v1. The Mac's UI configures both
   machines. A GTK backend for svelte-appkit can come later.
 
@@ -91,7 +117,8 @@ across rebuilds. Logs go to `~/Library/Logs/MisterNetMouse.log`.
 1. Mac-only spike: `CGEventTap` logs mouse/keys; a Svelte window shows them. **Built 2026-12-15**:
    pass-through tap on its own thread, events batched at 60 Hz, pointer position, screen and outer
    edge shown live.
-2. Ubuntu spike: inject a mouse move and a key press through `uinput`.
+2. Ubuntu spike: inject a mouse move and a key press through `uinput`. **Built 2026-12-15**, compiled
+   and deployed on ubuntu-pc (Ubuntu 26.04, GNOME Wayland); waiting on the one-time `sudo` setup to run.
 3. Mac → Ubuntu over the LAN: edge crossing, mouse + keyboard, return on the opposite edge.
 4. Screen placement UI and saved layout.
 5. Pairing + encryption, then role switch (Ubuntu as authoritative).
