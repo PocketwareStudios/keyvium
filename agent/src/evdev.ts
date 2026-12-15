@@ -25,8 +25,21 @@ export class EventReader {
 		this.file = file;
 	}
 
-	static async open(node: string): Promise<EventReader> {
-		const reader = new EventReader(await open(node, 'r'));
+	/** Retries for up to `waitMs` while access is refused: udev sets the node's ACL a moment after it appears. */
+	static async open(node: string, waitMs = 3000): Promise<EventReader> {
+		const deadline = Date.now() + waitMs;
+		let file: FileHandle;
+		for (;;) {
+			try {
+				file = await open(node, 'r');
+				break;
+			} catch (e) {
+				const code = (e as NodeJS.ErrnoException).code;
+				if ((code !== 'EACCES' && code !== 'ENOENT') || Date.now() > deadline) throw e;
+				await new Promise((r) => setTimeout(r, 50));
+			}
+		}
+		const reader = new EventReader(file);
 		void reader.loop();
 		return reader;
 	}

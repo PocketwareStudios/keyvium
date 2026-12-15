@@ -42,9 +42,12 @@ It installs Ubuntu's `nodejs` if missing, loads `uinput` at boot and installs `l
 in to the desktop access to `/dev/uinput` (udev `uaccess`, no `input` group, no logout). Then:
 
 ```sh
-node ~/.local/share/mister-net-mouse/agent/agent/src/spike.js --verify          # square, jump to middle, tap Shift
-node ~/.local/share/mister-net-mouse/agent/agent/src/spike.js --type "hello"    # also types (focus a text field)
+cd ~/.local/share/mister-net-mouse
+linux/node.sh agent/agent/src/spike.js --verify          # square, jump to middle, tap Shift
+linux/node.sh agent/agent/src/spike.js --type "hello"    # also types (focus a text field)
 ```
+
+`linux/node.sh` uses `node` from PATH, else the newest nvm one (nvm only loads in interactive shells).
 
 ## Layout
 
@@ -118,8 +121,9 @@ node ~/.local/share/mister-net-mouse/agent/agent/src/spike.js --type "hello"    
    pass-through tap on its own thread, events batched at 60 Hz, pointer position, screen and outer
    edge shown live.
 2. Ubuntu spike: inject a mouse move and a key press through `uinput`. **Built 2026-12-15**, compiled
-   and deployed on ubuntu-pc and ubuntu-imac (both Ubuntu 26.04, GNOME Wayland); waiting on the one-time
-   `sudo` setup to run.
+   and deployed on ubuntu-pc and ubuntu-imac (both Ubuntu 26.04, GNOME Wayland). On ubuntu-imac the kernel
+   delivers every event (`--verify`: keyboard 2/2, pointer 80/80, tablet 2/2). ubuntu-pc still needs the
+   one-time `sudo` setup.
 3. Mac → Ubuntu over the LAN: edge crossing, mouse + keyboard, return on the opposite edge.
 4. Screen placement UI and saved layout.
 5. Pairing + encryption, then role switch (Ubuntu as authoritative).

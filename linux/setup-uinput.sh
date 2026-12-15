@@ -4,7 +4,7 @@
 # Also installs Ubuntu's Node.js if it is missing (the agent runs on it).
 set -e
 cd "$(dirname "$0")"
-if ! command -v node >/dev/null; then
+if ! command -v node >/dev/null && ! ls "$HOME"/.nvm/versions/node/v*/bin/node >/dev/null 2>&1; then
 	echo "Installing Node.js (apt)..."
 	sudo apt-get install -y nodejs
 fi
