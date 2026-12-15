@@ -1,4 +1,8 @@
-// The Ubuntu agent: connects to the Mac app's WebSocket server and replays its input through uinput.
+// The Ubuntu agent: connects to the Mac app's WebSocket server. Two roles, chosen in the Mac app:
+//  - the Mac is authoritative: replays the Mac's input here through uinput;
+//  - this machine is authoritative: reads and grabs the real mouse (and the keyboard while the pointer
+//    is on the Mac) through mnm-capture, drives GNOME's pointer itself, and sends input to the Mac
+//    once the pointer goes over the edge facing it.
 //
 //   node agent/agent/src/main.js --server ws://MacBook.local:24801 --code 123456
 //
@@ -8,14 +12,26 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir, hostname } from 'node:os';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { PROTOCOL_VERSION, type AgentMessage, type Desktop, type MacMessage, type RemoteInput } from '../../src/core/protocol.ts';
-import { queryDesktop } from './display.ts';
+import { OPPOSITE } from '../../src/core/pointer.ts';
+import {
+	PROTOCOL_VERSION,
+	type AgentInput,
+	type AgentMessage,
+	type Authority as Role,
+	type Desktop,
+	type MacMessage,
+	type RemoteInput
+} from '../../src/core/protocol.ts';
+import type { Edge } from '../../src/core/screens.ts';
+import { Authority, type AuthorityResult, type Captured } from './authority.ts';
+import { Capture } from './capture.ts';
+import { boundingDesktop, queryMonitors, type LogicalMonitor } from './display.ts';
 import { Uinput, findHelper, type Button } from './uinput.ts';
 
 const RECONNECT_MS = 2000;
 const DESKTOP_POLL_MS = 5000;
 /** When GNOME can't be asked: a common size, so motion still works (speed may be off). */
-const FALLBACK_DESKTOP: Desktop = { width: 1920, height: 1080 };
+const FALLBACK_MONITORS: LogicalMonitor[] = [{ connector: '?', x: 0, y: 0, width: 1920, height: 1080, scale: 1 }];
 
 interface Config {
 	server?: string;
@@ -59,8 +75,11 @@ try {
 }
 console.log('virtual devices:', ui.nodes);
 
-let desktop: Desktop = (await queryDesktop()) ?? FALLBACK_DESKTOP;
+let monitors: LogicalMonitor[] = (await queryMonitors()) ?? FALLBACK_MONITORS;
+let desktop: Desktop = boundingDesktop(monitors)!;
 console.log(`desktop ${desktop.width}×${desktop.height}`);
+
+// ---- The Mac is authoritative: replay its input ----
 
 // Held on this machine because of the Mac: released when the pointer leaves or the link drops.
 const keys = new Set<number>();
@@ -97,6 +116,105 @@ function apply(ev: RemoteInput) {
 	}
 }
 
+// ---- This machine is authoritative ----
+
+const authority = new Authority();
+authority.monitors = monitors;
+let capture: Capture | null = null;
+let role: Role = 'mac';
+let toMac: AgentInput[] = [];
+let flushQueued = false;
+
+function onCaptured(e: Captured) {
+	if (role !== 'agent' || !socket) return;
+	run(authority.handle([e]));
+}
+
+/** Carries out what the authority logic decided. */
+function run(r: AuthorityResult) {
+	for (const l of r.local) {
+		if (l.kind === 'moveTo') ui.moveTo(l.x, l.y);
+		else if (l.kind === 'button') ui.button(l.button as Button, l.down);
+		else if (l.kind === 'wheel') ui.wheel(l.dy, l.dx);
+		else ui.key(l.code, l.down ? 'down' : 'up');
+	}
+	if (r.cross !== undefined) {
+		flush();
+		send({ t: 'cross', at: r.cross });
+	}
+	if (r.toMac.length) {
+		toMac.push(...r.toMac);
+		// Lines read together go out as one message.
+		if (!flushQueued) {
+			flushQueued = true;
+			setImmediate(flush);
+		}
+	}
+	if (r.grabKeyboard !== undefined) capture?.grabKeyboards(r.grabKeyboard);
+	if (r.released) {
+		flush();
+		send({ t: 'released' });
+	}
+}
+
+function flush() {
+	flushQueued = false;
+	if (!toMac.length) return;
+	send({ t: 'input', ev: toMac });
+	toMac = [];
+}
+
+function setRole(next: Role, side: Edge) {
+	authority.macSide = OPPOSITE[side];
+	if (next === role) return;
+	role = next;
+	if (role === 'agent') {
+		if (!capture) {
+			const path = Capture.helperNextTo(helper!);
+			if (!path) {
+				console.error('build/mnm-capture is missing: run linux/build.sh');
+				role = 'mac';
+				return;
+			}
+			let mice = 0;
+			capture = new Capture(path, {
+				input: onCaptured,
+				device: (added, line) => {
+					console.log(`${added ? '+' : '-'} ${line}`);
+					if (added && /^(mouse|both) /.test(line)) mice++;
+				},
+				watchdog: () => {
+					console.error('mnm-capture released the grabs (no heartbeat): taking them again');
+					const r = authority.forceLocal();
+					run(r);
+					send({ t: 'released' });
+					if (role === 'agent') capture?.grabMice(true);
+				}
+			});
+			setTimeout(() => {
+				if (!mice) console.error('No mouse readable: run linux/setup-capture.sh once (sudo) to let the agent read and grab it.');
+			}, 1500);
+		}
+		console.log('this machine is authoritative: driving the pointer');
+		capture.grabMice(true);
+		run({ local: authority.center(), toMac: [] });
+	} else {
+		console.log('the Mac is authoritative');
+		stopAuthority();
+	}
+}
+
+function stopAuthority() {
+	const r = authority.forceLocal();
+	if (capture) {
+		capture.grabKeyboards(false);
+		capture.grabMice(false);
+	}
+	for (const l of r.local) if (l.kind === 'moveTo') ui.moveTo(l.x, l.y);
+}
+
+// ---- Connection ----
+
 let socket: WebSocket | null = null;
 
 function send(message: AgentMessage) {
@@ -105,9 +223,9 @@ function send(message: AgentMessage) {
 
 function connect() {
 	const ws = new WebSocket(server);
-	socket = ws;
 	let welcomed = false;
 	ws.addEventListener('open', () => {
+		socket = ws;
 		send({ t: 'hello', v: PROTOCOL_VERSION, name: hostname(), code, desktop });
 	});
 	ws.addEventListener('message', (event) => {
@@ -121,12 +239,19 @@ function connect() {
 			case 'welcome':
 				welcomed = true;
 				console.log(`connected to ${server}`);
+				setRole(msg.authority, msg.side);
+				return;
+			case 'role':
+				setRole(msg.authority, msg.side);
 				return;
 			case 'input':
 				for (const ev of msg.ev) apply(ev);
 				return;
 			case 'leave':
 				releaseAll();
+				return;
+			case 'return':
+				if (role === 'agent' && authority.where === 'mac') run(authority.comeBack(msg.at));
 				return;
 			case 'enter':
 			case 'ping':
@@ -135,9 +260,14 @@ function connect() {
 	});
 	ws.addEventListener('close', (event) => {
 		releaseAll();
+		if (socket === ws) socket = null;
+		// Without the Mac, GNOME gets the real mouse and keyboard back.
+		if (role === 'agent') {
+			role = 'mac';
+			stopAuthority();
+		}
 		if (welcomed) console.log(`disconnected (${event.code}${event.reason ? `: ${event.reason}` : ''})`);
 		else if (event.code >= 4000) console.error(`refused by the Mac (${event.code}: ${event.reason})`);
-		socket = null;
 		// A wrong code won't get better by itself: try less often.
 		setTimeout(connect, event.code === 4001 ? 30_000 : RECONNECT_MS);
 	});
@@ -147,8 +277,12 @@ function connect() {
 }
 
 setInterval(async () => {
-	const d = await queryDesktop();
-	if (d && (d.width !== desktop.width || d.height !== desktop.height)) {
+	const m = await queryMonitors();
+	if (!m) return;
+	const d = boundingDesktop(m)!;
+	monitors = m;
+	authority.monitors = m;
+	if (d.width !== desktop.width || d.height !== desktop.height) {
 		desktop = d;
 		console.log(`desktop now ${d.width}×${d.height}`);
 		send({ t: 'desktop', desktop });
@@ -156,10 +290,12 @@ setInterval(async () => {
 }, DESKTOP_POLL_MS);
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
-	process.on(signal, async () => {
+	process.on(signal, () => {
+		// Never hang on the way out: the helpers' grabs end with this process anyway.
+		setTimeout(() => process.exit(0), 1000).unref();
 		releaseAll();
-		await ui.close();
-		process.exit(0);
+		capture?.close();
+		void ui.close().then(() => process.exit(0));
 	});
 }
 

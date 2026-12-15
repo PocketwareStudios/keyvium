@@ -9,9 +9,11 @@ import {
 	CLOSE_BUSY,
 	PROTOCOL_VERSION,
 	type AgentMessage,
+	type Authority,
 	type Desktop,
 	type MacMessage
 } from '../core/protocol.ts';
+import type { Edge } from '../core/screens.ts';
 
 export interface Agent {
 	name: string;
@@ -22,7 +24,14 @@ export interface Agent {
 export interface LinkEvents {
 	listening(port: number, addresses: string[]): void;
 	agent(agent: Agent | null): void;
+	/** Messages after the hello (desktop changes are handled here). */
+	message(message: AgentMessage): void;
 	error(message: string): void;
+}
+
+export interface Role {
+	authority: Authority;
+	side: Edge;
 }
 
 const HELLO_TIMEOUT_MS = 5000;
@@ -35,6 +44,7 @@ export class Link {
 	constructor(
 		port: number,
 		private readonly code: () => string,
+		private readonly role: () => Role,
 		private readonly on: LinkEvents,
 		name: string
 	) {
@@ -81,14 +91,18 @@ export class Link {
 				clearTimeout(timer);
 				this.socket = socket;
 				this.agent = { name: String(msg.name).slice(0, 64), address: socket.remoteAddress, desktop: msg.desktop };
-				this.send({ t: 'welcome', name: 'Mac' });
+				this.send({ t: 'welcome', name: 'Mac', ...this.role() });
 				this.on.agent(this.agent);
 				return;
 			}
-			if (msg.t === 'desktop' && validDesktop(msg.desktop) && this.agent) {
-				this.agent = { ...this.agent, desktop: msg.desktop };
-				this.on.agent(this.agent);
+			if (msg.t === 'desktop') {
+				if (validDesktop(msg.desktop) && this.agent) {
+					this.agent = { ...this.agent, desktop: msg.desktop };
+					this.on.agent(this.agent);
+				}
+				return;
 			}
+			this.on.message(msg);
 		});
 		socket.on('close', () => {
 			clearTimeout(timer);

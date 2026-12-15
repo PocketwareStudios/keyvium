@@ -1,0 +1,6 @@
+# Mister Net Mouse, only needed when this machine is the authoritative one: lets the user at the
+# seat read and grab the real keyboards and mice (/dev/input/event*), so the agent can send them to
+# the Mac. Note: any program of that user can then read keystrokes, like with the "input" group.
+# Installed by linux/setup-capture.sh. Must sort after 60-input-id.rules and before 73-seat-late.rules.
+SUBSYSTEM=="input", KERNEL=="event*", ENV{ID_INPUT_KEYBOARD}=="1", TAG+="uaccess"
+SUBSYSTEM=="input", KERNEL=="event*", ENV{ID_INPUT_MOUSE}=="1", TAG+="uaccess"

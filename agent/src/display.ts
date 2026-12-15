@@ -51,6 +51,11 @@ export function boundingDesktop(monitors: LogicalMonitor[]): Desktop | null {
 
 /** The desktop size, or null when Mutter can't be asked (not GNOME, no session bus). */
 export async function queryDesktop(): Promise<Desktop | null> {
+	return boundingDesktop((await queryMonitors()) ?? []);
+}
+
+/** GNOME's logical monitors, or null when Mutter can't be asked. */
+export async function queryMonitors(): Promise<LogicalMonitor[] | null> {
 	const uid = process.getuid?.() ?? 1000;
 	const env = {
 		...process.env,
@@ -62,7 +67,8 @@ export async function queryDesktop(): Promise<Desktop | null> {
 			['call', '--session', '-d', 'org.gnome.Mutter.DisplayConfig', '-o', '/org/gnome/Mutter/DisplayConfig', '-m', 'org.gnome.Mutter.DisplayConfig.GetCurrentState'],
 			{ env, timeout: 5000 }
 		);
-		return boundingDesktop(parseCurrentState(stdout));
+		const monitors = parseCurrentState(stdout);
+		return monitors.length ? monitors : null;
 	} catch {
 		return null;
 	}

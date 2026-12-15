@@ -154,6 +154,8 @@ public final class InputTap {
 			if let port { CGEvent.tapEnable(tap: port, enable: true) }
 			return false
 		}
+		// Our own injections (input from the other computer): pass, don't record.
+		if event.getIntegerValueField(.eventSourceUserData) == Injector.marker { return false }
 		let location = event.location
 		lock.lock()
 		defer { lock.unlock() }

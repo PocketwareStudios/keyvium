@@ -15,6 +15,8 @@ interface NativeInput {
 	setRemote(on: boolean, x: number, y: number): void;
 	/** Call at least every 2 s while remote, or the host gives input back to the Mac. */
 	heartbeat(): void;
+	/** Posts an event on this Mac: "move" x y · "button" n down · "scroll" dy dx · "key" macCode down. */
+	inject(kind: 'move' | 'button' | 'scroll' | 'key', a: number, b: number): void;
 }
 
 declare global {
@@ -31,7 +33,8 @@ const absent: NativeInput = {
 	stop: () => {},
 	screens: () => [],
 	setRemote: () => {},
-	heartbeat: () => {}
+	heartbeat: () => {},
+	inject: () => {}
 };
 
 export const native: NativeInput = globalThis.__mnm ?? absent;

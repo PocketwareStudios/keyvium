@@ -1,7 +1,12 @@
 // What the Mac (WebSocket server, in the app) and the Ubuntu agent (client) say to each other.
 // JSON text messages; svelte-appkit's server carries text only.
+//
+// `side` is where the agent's screen is, seen from the Mac. When the agent is authoritative it
+// owns the pointer while it is on its own screen, and the Mac drives its own cursor from the agent's
+// relative motion until the pointer comes back over that same edge.
+import type { Edge } from './screens.ts';
 
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 export const DEFAULT_PORT = 24801;
 export const BONJOUR_TYPE = '_mnm._tcp';
 
@@ -12,6 +17,16 @@ export type RemoteInput =
 	| ['w', number, number] // wheel dy, dx in 1/120 notches; positive = up / right
 	| ['k', number, 0 | 1]; // evdev key code; up / down
 
+/** Input from the agent when it is authoritative: relative motion, buttons 0..4, wheel, evdev keys. */
+export type AgentInput =
+	| ['r', number, number] // move by dx, dy (agent pixels, acceleration applied)
+	| ['b', number, 0 | 1]
+	| ['w', number, number] // wheel dy, dx in 1/120 notches; positive = up / right
+	| ['k', number, 0 | 1];
+
+/** Which machine owns the real mouse and keyboard. */
+export type Authority = 'mac' | 'agent';
+
 export interface Desktop {
 	width: number;
 	height: number;
@@ -19,10 +34,16 @@ export interface Desktop {
 
 export type AgentMessage =
 	| { t: 'hello'; v: number; name: string; code: string; desktop: Desktop }
-	| { t: 'desktop'; desktop: Desktop }; // the layout changed
+	| { t: 'desktop'; desktop: Desktop } // the layout changed
+	// Agent authoritative:
+	| { t: 'cross'; at: number } // the pointer goes over to the Mac, entering at `at` (0..1) along the edge
+	| { t: 'input'; ev: AgentInput[] }
+	| { t: 'released' }; // the agent took the pointer back by itself (hotkey, watchdog)
 
 export type MacMessage =
-	| { t: 'welcome'; name: string }
+	| { t: 'welcome'; name: string; authority: Authority; side: Edge }
+	| { t: 'role'; authority: Authority; side: Edge } // settings changed in the app
+	| { t: 'return'; at: number } // agent authoritative: the pointer comes back, at `at` along the edge
 	| { t: 'input'; ev: RemoteInput[] }
 	| { t: 'enter' }
 	| { t: 'leave' } // pointer back on the Mac: release every key and button still down

@@ -71,3 +71,24 @@ export function keyName(code: number): string {
 export function macToEvdev(code: number): number | undefined {
 	return EVDEV.get(code);
 }
+
+const MAC_BY_EVDEV = new Map(TABLE.map(([mac, , evdev]) => [evdev, mac]));
+
+/**
+ * macOS key code for an evdev key, the reverse of the tables above (for input from Linux).
+ * With ⌘ as Ctrl, Linux Ctrl types ⌘ and Super types ⌃.
+ */
+export function evdevToMac(code: number, cmdAsCtrl: boolean): number | undefined {
+	for (const [mac, mod] of Object.entries(MODIFIER_KEYS)) {
+		if (mod.evdev(cmdAsCtrl) === code) return Number(mac);
+	}
+	if (code === KEY_CAPSLOCK) return MAC_CAPS_LOCK;
+	return MAC_BY_EVDEV.get(code);
+}
+
+/** Linux button codes (BTN_LEFT…BTN_EXTRA) as button numbers 0..4. */
+export const BTN_LEFT = 0x110;
+export function buttonIndex(btn: number): number | undefined {
+	const i = btn - BTN_LEFT;
+	return i >= 0 && i <= 4 ? i : undefined;
+}

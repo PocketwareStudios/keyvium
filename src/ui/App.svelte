@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { buttonName, modifierText, type InputEvent } from '../core/events.ts';
 	import { keyName } from '../core/keys.ts';
-	import { DEFAULT_PORT, type MacMessage } from '../core/protocol.ts';
+	import { DEFAULT_PORT, type AgentMessage, type Authority, type MacMessage } from '../core/protocol.ts';
+	import { Receiver, type Injection } from '../core/receiver.ts';
 	import { outerEdgeAt, screenAt, type Edge, type Screen } from '../core/screens.ts';
 	import { DEFAULT_CONFIG, Switcher, type SwitchResult } from '../core/switcher.ts';
 	import { native, onInput, onScreensChanged } from './host.ts';
@@ -14,12 +15,26 @@
 	const saved = JSON.parse(localStorage.getItem('mnm.settings') ?? '{}');
 	let side = $state<Edge>(SIDES.includes(saved.side) ? saved.side : DEFAULT_CONFIG.side);
 	let cmdAsCtrl = $state<boolean>(saved.cmdAsCtrl ?? DEFAULT_CONFIG.cmdAsCtrl);
+	let authority = $state<Authority>(saved.authority === 'agent' ? 'agent' : 'mac');
 	let code = $state<string>(localStorage.getItem('mnm.code') ?? newCode());
 	$effect(() => {
-		localStorage.setItem('mnm.settings', JSON.stringify({ side, cmdAsCtrl }));
+		localStorage.setItem('mnm.settings', JSON.stringify({ side, cmdAsCtrl, authority }));
 		localStorage.setItem('mnm.code', code);
 		switcher.config.side = side;
 		switcher.config.cmdAsCtrl = cmdAsCtrl;
+		receiver.side = side;
+		receiver.cmdAsCtrl = cmdAsCtrl;
+	});
+	// Role changes: tell the agent; the side that stops being authoritative lets go of everything.
+	$effect(() => {
+		const role = { authority, side };
+		if (role.authority === 'agent' && switcher.where === 'remote') {
+			apply(switcher.forceLocal());
+			native.setRemote(false, NaN, NaN);
+		}
+		if (role.authority === 'mac' && receiver.active) inject(receiver.release());
+		switcher.desktop = role.authority === 'mac' ? (agent?.desktop ?? null) : null;
+		send({ t: 'role', ...role });
 	});
 
 	let trusted = $state(native.trusted());
@@ -36,15 +51,23 @@
 
 	// Configured by the effects (settings above, screens here), which run before any input arrives.
 	const switcher = new Switcher();
+	const receiver = new Receiver();
+	let receiving = $state(false);
 	$effect(() => {
 		switcher.screens = screens;
+		receiver.screens = screens;
 	});
 
-	const link = new Link(DEFAULT_PORT, () => code, {
+	const link = new Link(DEFAULT_PORT, () => code, () => ({ authority, side }), {
 		listening: (port, addresses) => (listening = `port ${port} on ${addresses.join(', ') || 'no network'}`),
+		message: (m) => fromAgent(m),
 		agent: (a) => {
 			agent = a;
-			switcher.desktop = a?.desktop ?? null;
+			switcher.desktop = authority === 'mac' ? (a?.desktop ?? null) : null;
+			if (!a && receiver.active) {
+				inject(receiver.release());
+				receiving = false;
+			}
 			if (!a && switcher.where === 'remote') {
 				apply(switcher.forceLocal());
 				native.setRemote(false, NaN, NaN);
@@ -70,6 +93,37 @@
 			send({ t: 'leave' });
 		}
 		where = switcher.where;
+	}
+
+	/** Input from the agent, when it is authoritative. */
+	function fromAgent(m: AgentMessage) {
+		if (authority !== 'agent') return;
+		switch (m.t) {
+			case 'cross':
+				inject(receiver.cross(m.at));
+				receiving = receiver.active;
+				return;
+			case 'input': {
+				const r = receiver.handle(m.ev);
+				inject(r.inject);
+				if (r.back !== undefined) send({ t: 'return', at: r.back });
+				receiving = receiver.active;
+				return;
+			}
+			case 'released':
+				inject(receiver.release());
+				receiving = false;
+				return;
+		}
+	}
+
+	function inject(list: Injection[]) {
+		for (const i of list) {
+			if (i.kind === 'move') native.inject('move', i.x, i.y);
+			else if (i.kind === 'button') native.inject('button', i.button, i.down ? 1 : 0);
+			else if (i.kind === 'scroll') native.inject('scroll', i.dy, i.dx);
+			else native.inject('key', i.code, i.down ? 1 : 0);
+		}
 	}
 
 	function describe(e: InputEvent): string | undefined {
@@ -149,7 +203,11 @@
 <box gap={14} padding={20} grow>
 	<box gap={2}>
 		<text size={22} weight="bold">Mister Net Mouse</text>
-		<text color="secondary">Push the pointer off the {side === 'top' ? 'top' : side === 'bottom' ? 'bottom' : side} edge to use the Ubuntu machine. ⌃⌥⌘Esc always brings it back.</text>
+		<text color="secondary"
+			>{authority === 'mac'
+				? `Push the pointer off the ${side} edge to use the Ubuntu machine. ⌃⌥⌘Esc always brings it back.`
+				: 'The Ubuntu machine owns the mouse and keyboard; this Mac receives them.'}</text
+		>
 	</box>
 
 	{#if !trusted}
@@ -162,9 +220,21 @@
 		</box>
 	{/if}
 
-	<box gap={4} padding={12} radius={8} background={where === 'remote' ? '#30D15840' : '#8E8E9320'}>
-		<text size={17} weight="semibold">{where === 'remote' ? `Pointer on ${agent?.name ?? 'the agent'}` : 'Pointer on this Mac'}</text>
-		{#if where === 'remote'}
+	<box gap={4} padding={12} radius={8} background={where === 'remote' || receiving ? '#30D15840' : '#8E8E9320'}>
+		<text size={17} weight="semibold"
+			>{authority === 'agent'
+				? receiving
+					? `${agent?.name ?? 'Ubuntu'}'s mouse and keyboard are on this Mac`
+					: agent
+						? `Pointer on ${agent.name}: push it off its ${side === 'right' ? 'left' : side === 'left' ? 'right' : side === 'top' ? 'bottom' : 'top'} edge to come here`
+						: 'Waiting for the agent, which owns the mouse and keyboard'
+				: where === 'remote'
+					? `Pointer on ${agent?.name ?? 'the agent'}`
+					: 'Pointer on this Mac'}</text
+		>
+		{#if authority === 'agent'}
+			<text color="secondary">Ctrl+Alt+Super+Esc on {agent?.name ?? 'Ubuntu'}'s keyboard always takes it back there.</text>
+		{:else if where === 'remote'}
 			<text color="secondary">At {Math.round(remotePointer.x)}, {Math.round(remotePointer.y)} there · move back over the {side === 'right' ? 'left' : side === 'left' ? 'right' : side === 'top' ? 'bottom' : 'top'} edge to return</text>
 		{:else}
 			<text color="secondary">{Math.round(pointer.x)}, {Math.round(pointer.y)} {screen ? `on ${screen.name}` : ''}{edge ? ` · at the ${edge} edge` : ''}</text>
@@ -189,6 +259,14 @@
 	</box>
 
 	<box gap={6}>
+		<text weight="semibold">Who owns the mouse and keyboard</text>
+		<box direction="row" gap={6}>
+			<button disabled={authority === 'mac'} onclick={() => (authority = 'mac')}>This Mac</button>
+			<button disabled={authority === 'agent'} onclick={() => (authority = 'agent')}>{agent?.name ?? 'Ubuntu'}</button>
+		</box>
+	</box>
+
+	<box gap={6}>
 		<text weight="semibold">Where the Ubuntu screen is</text>
 		<box direction="row" gap={6}>
 			{#each SIDES as s (s)}
@@ -197,7 +275,7 @@
 		</box>
 		<box direction="row" gap={8} align="center">
 			<toggle checked={cmdAsCtrl} onchange={(e) => (cmdAsCtrl = e.currentTarget.checked)} />
-			<text>⌘ types Ctrl there (⌘C, ⌘V…), ⌃ types Super</text>
+			<text>⌘ ↔ Ctrl: ⌘ types Ctrl on Ubuntu, and its Ctrl types ⌘ here</text>
 		</box>
 		<box direction="row" gap={8} align="center">
 			<toggle checked={capturing} disabled={!trusted} onchange={(e) => setCapture(e.currentTarget.checked)} />

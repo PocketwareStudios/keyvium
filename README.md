@@ -62,6 +62,27 @@ linux/node.sh agent/agent/src/main.js --server ws://<mac>.local:24801 --code <pa
 flags. To start it with the desktop session, install the systemd user service (instructions at the
 top of `linux/mister-net-mouse-agent.service`).
 
+### Ubuntu as the authoritative machine
+
+Choose it in the Mac app (**Who owns the mouse and keyboard**). The agent then needs to read and
+grab the real keyboard and mouse: run once, on the Ubuntu machine (asks for your password):
+
+```sh
+~/.local/share/mister-net-mouse/linux/setup-capture.sh
+```
+
+It installs `linux/61-mister-net-mouse-capture.rules` (udev `uaccess` on keyboards and mice). Any
+program of the desktop user can then read keystrokes, as with the `input` group; the script says how
+to undo it.
+
+GNOME on Wayland doesn't let a program know where its pointer is, so the agent grabs the real mouse
+for as long as it is authoritative and moves GNOME's pointer itself (through the virtual tablet,
+with its own acceleration, `DEFAULT_ACCEL` in `agent/src/authority.ts`). When the pointer is pushed off the
+edge facing the Mac, the keyboard is grabbed too and everything goes to the Mac, where
+`Injector.swift` posts it; pushing back over the same edge on the Mac returns. Safety: closing the
+connection, the agent stopping (its helpers' grabs end with it), `mnm-capture`'s 2 s watchdog, and
+**Ctrl+Alt+Super+Esc** on the Ubuntu keyboard all give the mouse and keyboard back to Ubuntu.
+
 ## Using it
 
 Push the pointer off the Mac's edge that faces the Ubuntu screen (Right by default, set in the app).
@@ -74,13 +95,13 @@ and so does losing the connection, or the app not answering for 2 s (watchdog in
 
 | Path | What |
 | --- | --- |
-| `src/core/` | Platform-free TypeScript: screens and edges, the edge-crossing `switcher.ts`, the `protocol.ts`, macOS → evdev `keys.ts`. Unit-tested. |
+| `src/core/` | Platform-free TypeScript: screens and edges, `pointer.ts`, the edge-crossing `switcher.ts` (Mac authoritative) and `receiver.ts` (Mac receiving), `protocol.ts`, macOS ↔ evdev `keys.ts`. Unit-tested. |
 | `src/ui/` | The Svelte window (`App.svelte`), the WebSocket server and pairing (`link.ts`), the bridge to the host (`host.ts`). |
-| `Sources/InputCapture/` | Swift: the event tap (`InputTap.swift`) and the display list (`Screens.swift`). |
+| `Sources/InputCapture/` | Swift: the event tap (`InputTap.swift`), event posting (`Injector.swift`), the display list (`Screens.swift`). |
 | `Sources/MisterNetMouse/` | The macOS app: hosts the bundle, installs `__mnm`, `--snapshot`. |
 | `macos/Info.plist`, `run.sh` | App bundle and build script (`build/Mister Net Mouse.app`). |
-| `linux/` | `uinput.c` (virtual keyboard, pointer and tablet; line commands on stdin), the udev rule, setup and build scripts. |
-| `agent/` | The Ubuntu agent (TypeScript, compiled to JS by `deploy.sh`): `main.ts` (connects, replays input), `display.ts` (desktop size from Mutter over D-Bus), `uinput.ts`, `evdev.ts`, `spike.ts`. |
+| `linux/` | `uinput.c` (virtual keyboard, pointer and tablet), `capture.c` (reads and grabs the real keyboard and mouse), udev rules, setup and build scripts, the systemd user service. |
+| `agent/` | The Ubuntu agent (TypeScript, compiled to JS by `deploy.sh`): `main.ts` (connects; replays input, or sends it when authoritative), `authority.ts` (pointer, crossing, grabs), `capture.ts`, `display.ts` (desktop size from Mutter over D-Bus), `uinput.ts`, `evdev.ts`, `spike.ts`. |
 
 ## Features (v1)
 
@@ -115,6 +136,9 @@ and so does losing the connection, or the app not answering for 2 s (watchdog in
 
 ## Decisions
 
+- 2026-12-15: **The iMac is the authoritative machine.** On Wayland the agent grabs the real mouse
+  through evdev and drives the pointer itself (no pointer position from GNOME). The
+  InputCapture portal + libei would be the proper Wayland way; a possible later step.
 - 2026-12-15: **uinput** on Ubuntu (works on Wayland and X11), access through udev `uaccess`.
 - 2026-12-15: **Ubuntu runs a headless agent** (option 1b below) for v1. The Mac's UI configures both
   machines. A GTK backend for svelte-appkit can come later.
@@ -151,5 +175,7 @@ and so does losing the connection, or the app not answering for 2 s (watchdog in
    tablet device), so edges are exact and GNOME's acceleration doesn't apply. Not encrypted yet:
    the pairing code only stops other devices from taking the connection (milestone 5).
 4. Screen placement UI and saved layout.
-5. Pairing + encryption, then role switch (Ubuntu as authoritative).
+5. Pairing + encryption, then role switch (Ubuntu as authoritative). **Role switch built
+   2026-12-15** (protocol v2), ahead of encryption, which is still to do; the agent runs as a
+   systemd user service on ubuntu-imac. Waiting on `setup-capture.sh` there.
 6. Clipboard text.

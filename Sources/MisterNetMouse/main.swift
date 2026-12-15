@@ -12,6 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 	private var window: NSWindow!
 	private let host = SvelteHost()
 	private let tap = InputTap()
+	private let injector = Injector()
 
 	func applicationDidFinishLaunching(_ notification: Notification) {
 		window = NSWindow(
@@ -52,6 +53,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 			tap.setRemote(on, at: x.isNaN || y.isNaN ? nil : CGPoint(x: x, y: y))
 		}
 		let heartbeat: @convention(block) () -> Void = { tap.heartbeat() }
+		// inject(kind, a, b): "move" x y · "button" n down(0/1) · "scroll" dy dx · "key" code down(0/1)
+		let injector = self.injector
+		let inject: @convention(block) (String, Double, Double) -> Void = { kind, a, b in
+			switch kind {
+			case "move": injector.move(to: CGPoint(x: a, y: b))
+			case "button": injector.button(Int(a), down: b != 0)
+			case "scroll": injector.scroll(dy: a, dx: b)
+			case "key": injector.key(Int(a), down: b != 0)
+			default: break
+			}
+		}
 		native.setObject(trusted, forKeyedSubscript: "trusted" as NSString)
 		native.setObject(requestTrust, forKeyedSubscript: "requestTrust" as NSString)
 		native.setObject(start, forKeyedSubscript: "start" as NSString)
@@ -59,6 +71,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 		native.setObject(screens, forKeyedSubscript: "screens" as NSString)
 		native.setObject(setRemote, forKeyedSubscript: "setRemote" as NSString)
 		native.setObject(heartbeat, forKeyedSubscript: "heartbeat" as NSString)
+		native.setObject(inject, forKeyedSubscript: "inject" as NSString)
 		context.setObject(native, forKeyedSubscript: "__mnm" as NSString)
 
 		tap.onEvents = { [weak context] batch in
