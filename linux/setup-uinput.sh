@@ -1,8 +1,13 @@
 #!/bin/sh
 # One-time setup on the Ubuntu machine (asks for your password): loads the uinput module at boot and
 # installs the udev rule that gives the desktop user access to /dev/uinput. No logout needed.
+# Also installs Ubuntu's Node.js if it is missing (the agent runs on it).
 set -e
 cd "$(dirname "$0")"
+if ! command -v node >/dev/null; then
+	echo "Installing Node.js (apt)..."
+	sudo apt-get install -y nodejs
+fi
 sudo install -m 644 60-mister-net-mouse.rules /etc/udev/rules.d/60-mister-net-mouse.rules
 echo uinput | sudo tee /etc/modules-load.d/mister-net-mouse.conf >/dev/null
 sudo modprobe uinput

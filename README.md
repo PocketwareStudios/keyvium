@@ -38,7 +38,7 @@ Then once, on the Ubuntu machine, in a terminal (asks for your password):
 ~/.local/share/mister-net-mouse/linux/setup-uinput.sh
 ```
 
-It loads `uinput` at boot and installs `linux/60-mister-net-mouse.rules`, which gives the user logged
+It installs Ubuntu's `nodejs` if missing, loads `uinput` at boot and installs `linux/60-mister-net-mouse.rules`, which gives the user logged
 in to the desktop access to `/dev/uinput` (udev `uaccess`, no `input` group, no logout). Then:
 
 ```sh
@@ -118,7 +118,8 @@ node ~/.local/share/mister-net-mouse/agent/agent/src/spike.js --type "hello"    
    pass-through tap on its own thread, events batched at 60 Hz, pointer position, screen and outer
    edge shown live.
 2. Ubuntu spike: inject a mouse move and a key press through `uinput`. **Built 2026-12-15**, compiled
-   and deployed on ubuntu-pc (Ubuntu 26.04, GNOME Wayland); waiting on the one-time `sudo` setup to run.
+   and deployed on ubuntu-pc and ubuntu-imac (both Ubuntu 26.04, GNOME Wayland); waiting on the one-time
+   `sudo` setup to run.
 3. Mac → Ubuntu over the LAN: edge crossing, mouse + keyboard, return on the opposite edge.
 4. Screen placement UI and saved layout.
 5. Pairing + encryption, then role switch (Ubuntu as authoritative).
