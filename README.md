@@ -1,0 +1,66 @@
+# Mister Net Mouse
+
+Share one mouse and keyboard between two computers on the home network:
+
+- a MacBook (macOS, Apple Silicon)
+- an iMac 2019 running Ubuntu Desktop
+
+Push the pointer off the edge of one screen and it appears on the other one, with the keyboard
+following. See [INTENTIONS.md](INTENTIONS.md) for the original brief.
+
+## Features (v1)
+
+1. **Authoritative computer.** One machine owns the real mouse and keyboard (the "server"); the
+   other one receives events (the "client"). Either machine can take the role, from the UI.
+2. **Screen placement.** A small drag-and-drop map of the two screens (left / right / above /
+   below, plus an offset) that says which edge switches to the other computer.
+3. Pairing on the local network with a one-time code; events go over an encrypted connection.
+4. Clipboard text sync (nice to have, after 1–3).
+
+## Architecture
+
+```
+┌──────────── authoritative ────────────┐          ┌─────────────── client ───────────────┐
+│ UI (Svelte, svelte-appkit)            │          │ UI (Svelte)                          │
+│   screen map, role, pairing           │          │   status, pairing                    │
+│ core (TypeScript)                     │  events  │ core (TypeScript)                    │
+│   edge detection, protocol ───────────┼─────────►│   protocol                           │
+│ native input layer                    │  (WS/TLS)│ native input layer                   │
+│   capture + suppress local events     │          │   inject events                      │
+└───────────────────────────────────────┘          └──────────────────────────────────────┘
+```
+
+- **core/**: platform-free TypeScript: the protocol (JSON for control, compact frames for
+  motion), the screen layout model, edge crossing, key mapping (macOS key codes ↔ Linux evdev).
+- **ui/**: Svelte 5 components for the svelte-appkit renderer.
+- **native/macos/**: Swift. Capture with a `CGEventTap` (needs the Accessibility permission),
+  inject with `CGEvent.post`. Hosts the Svelte UI through `SvelteHost`.
+- **native/linux/**: capture and injection on Ubuntu (see the open questions).
+- Transport: svelte-appkit's WebSocket server (`svelte-appkit/server`) and Bonjour discovery
+  (`svelte-appkit/discovery`; Avahi on Ubuntu).
+
+## Open questions (decide before coding much)
+
+1. **svelte-appkit has no Linux backend.** It covers AppKit, UIKit and Android only. Options:
+   - a. Add a GTK 4 backend to svelte-appkit (QuickJS or a JS engine + GTK, like the Android one).
+     Most work, but it is the "keep going with svelte-appkit" path and benefits that project.
+   - b. Ubuntu runs a headless agent (no native UI) and is configured from the Mac's UI. Fastest
+     to a working v1, but the iMac can't easily be the authoritative machine on its own.
+   - c. Ubuntu shows the same Svelte UI in a small web view / browser page served by the agent.
+2. **Wayland.** Ubuntu Desktop defaults to Wayland, which blocks global capture and injection
+   from normal apps. Options: `uinput` + `evdev` (needs the `input` group or a udev rule; works on
+   Wayland and X11), the libei / RemoteDesktop portal (proper Wayland way, asks permission), or log
+   in with "Ubuntu on Xorg" and use XTest/XInput2. First pick: `uinput` + `evdev`.
+3. **"SvelteKit".** svelte-appkit runs plain Svelte 5 through a custom renderer; SvelteKit's
+   router and server don't apply inside a native app. A SvelteKit page could serve option 1c.
+4. svelte-appkit's WebSocket carries text only; fine for JSON events at first, binary later if
+   latency needs it.
+
+## Milestones
+
+1. Mac-only spike: `CGEventTap` logs mouse/keys; a Svelte window shows them.
+2. Ubuntu spike: inject a mouse move and a key press through `uinput`.
+3. Mac → Ubuntu over the LAN: edge crossing, mouse + keyboard, return on the opposite edge.
+4. Screen placement UI and saved layout.
+5. Pairing + encryption, then role switch (Ubuntu as authoritative).
+6. Clipboard text.
