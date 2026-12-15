@@ -23,6 +23,13 @@ It runs in the menu bar (mouse icon, no Dock icon): the menu shows where the poi
 window, and quits. Closing the window keeps it running; opening the app again shows the window.
 `--hidden` starts it with the menu bar item only.
 
+```sh
+macos/install-login.sh            # copy to ~/Applications, start at login (hidden), start now
+macos/install-login.sh --remove   # stop starting at login
+```
+
+Once installed, `./run.sh` updates that copy and shows its window.
+
 The first time, turn on **Mister Net Mouse** in System Settings › Privacy & Security ›
 Accessibility. Capture then starts by itself. Signing with a stable certificate keeps that permission
 across rebuilds. Logs go to `~/Library/Logs/MisterNetMouse.log`.
