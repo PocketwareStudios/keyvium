@@ -1,0 +1,6 @@
+# Mister Net Mouse: let the user at the seat (the one logged in to the desktop) create virtual input
+# devices through /dev/uinput, and read back the agent's own devices (for its self-test), without
+# root and without joining the "input" group (which would expose every real keyboard).
+# Installed by linux/setup-uinput.sh into /etc/udev/rules.d/. Must sort before 73-seat-late.rules.
+KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"
+SUBSYSTEM=="input", KERNEL=="event*", ATTRS{name}=="Mister Net Mouse *", TAG+="uaccess"

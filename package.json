@@ -4,8 +4,9 @@
 	"type": "module",
 	"scripts": {
 		"build": "vite build",
-		"test": "node --test --experimental-strip-types --no-warnings src/core/*.test.ts",
-		"check": "svelte-check --tsconfig ./tsconfig.json"
+		"test": "node --test --experimental-strip-types --no-warnings src/core/*.test.ts agent/src/*.test.ts",
+		"check": "svelte-check --tsconfig ./tsconfig.json && tsc -p agent",
+		"spike": "node --experimental-strip-types --no-warnings agent/src/spike.ts"
 	},
 	"dependencies": {
 		"svelte-appkit": "link:../../github/svelte-appkit/packages/svelte-appkit"
