@@ -17,6 +17,8 @@ interface NativeInput {
 	heartbeat(): void;
 	/** Posts an event on this Mac: "move" x y · "button" n down · "scroll" dy dx · "key" macCode down. */
 	inject(kind: 'move' | 'button' | 'scroll' | 'key', a: number, b: number): void;
+	/** The status line at the top of the menu bar menu. */
+	setStatus(text: string): void;
 }
 
 declare global {
@@ -34,7 +36,8 @@ const absent: NativeInput = {
 	screens: () => [],
 	setRemote: () => {},
 	heartbeat: () => {},
-	inject: () => {}
+	inject: () => {},
+	setStatus: () => {}
 };
 
 export const native: NativeInput = globalThis.__mnm ?? absent;

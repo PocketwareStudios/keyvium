@@ -195,6 +195,24 @@
 
 	if (native.trusted()) setCapture(true);
 
+	// The menu bar menu's first line.
+	$effect(() => {
+		const name = agent?.name ?? 'Ubuntu';
+		native.setStatus(
+			!trusted
+				? 'Needs the Accessibility permission'
+				: !agent
+					? 'Waiting for the Ubuntu agent'
+					: authority === 'agent'
+						? receiving
+							? `${name}'s mouse and keyboard are here`
+							: `Pointer on ${name}`
+						: where === 'remote'
+							? `Pointer on ${name}`
+							: 'Pointer on this Mac'
+		);
+	});
+
 	const screen = $derived(screenAt(screens, pointer));
 	const edge = $derived(outerEdgeAt(screens, pointer));
 	const sideLabel: Record<Edge, string> = { left: 'Left', right: 'Right', top: 'Above', bottom: 'Below' };

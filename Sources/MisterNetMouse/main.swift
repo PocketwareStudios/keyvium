@@ -3,13 +3,16 @@ import InputCapture
 import JavaScriptCore
 import SvelteAppKit
 
-/// Milestone 1: a window whose content is the Svelte bundle (dist/app.js, in the app's Resources, or
-/// the file named by MNM_JS), fed by the event tap.
+/// A menu bar app: a status item whose menu shows where the pointer is and opens the window, whose
+/// content is the Svelte bundle (dist/app.js, in the app's Resources, or the file named by MNM_JS).
+/// Closing the window keeps the app running; Quit is in the menu. No Dock icon (LSUIElement).
 ///
 /// `--snapshot <png>`: feeds a few made-up events (no permission needed), writes the window's
 /// content to <png> and quits. Used to check the UI.
 final class AppDelegate: NSObject, NSApplicationDelegate {
 	private var window: NSWindow!
+	private var statusItem: NSStatusItem!
+	private let statusLine = NSMenuItem(title: "Starting…", action: nil, keyEquivalent: "")
 	private let host = SvelteHost()
 	private let tap = InputTap()
 	private let injector = Injector()
@@ -20,23 +23,53 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 			styleMask: [.titled, .closable, .miniaturizable, .resizable],
 			backing: .buffered, defer: false)
 		window.title = "Mister Net Mouse"
+		window.isReleasedWhenClosed = false // closing only hides it: the app keeps running
 		window.center()
 		window.contentView = host.view
+		installStatusItem()
 
 		installBridge()
 		guard let url = Self.bundleURL() else { fatalError("app.js not found: run ./run.sh (or set MNM_JS)") }
 		do { try host.load(contentsOf: url) } catch { fatalError("can't read \(url.path): \(error)") }
 
-		window.makeKeyAndOrderFront(nil)
-		NSApp.activate()
-
 		let args = CommandLine.arguments
+		// --hidden (e.g. when started at login): only the menu bar item.
+		if !args.contains("--hidden") { showWindow() }
+
 		if let i = args.firstIndex(of: "--snapshot"), i + 1 < args.count {
 			snapshot(to: URL(fileURLWithPath: args[i + 1]))
 		}
 	}
 
-	func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+	func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+	/// Opening the app again (Finder, `open`) shows the window.
+	func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+		showWindow()
+		return true
+	}
+
+	@objc private func showWindow() {
+		window.makeKeyAndOrderFront(nil)
+		NSApp.activate(ignoringOtherApps: true)
+	}
+
+	private func installStatusItem() {
+		statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+		let image = NSImage(systemSymbolName: "computermouse", accessibilityDescription: "Mister Net Mouse")
+		image?.isTemplate = true
+		statusItem.button?.image = image
+		let menu = NSMenu()
+		statusLine.isEnabled = false
+		menu.addItem(statusLine)
+		menu.addItem(.separator())
+		let open = NSMenuItem(title: "Open Mister Net Mouse", action: #selector(showWindow), keyEquivalent: "")
+		open.target = self
+		menu.addItem(open)
+		menu.addItem(.separator())
+		menu.addItem(NSMenuItem(title: "Quit Mister Net Mouse", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+		statusItem.menu = menu
+	}
 
 	/// `__mnm` for src/ui/host.ts, and the calls back into it.
 	private func installBridge() {
@@ -53,6 +86,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 			tap.setRemote(on, at: x.isNaN || y.isNaN ? nil : CGPoint(x: x, y: y))
 		}
 		let heartbeat: @convention(block) () -> Void = { tap.heartbeat() }
+		// setStatus(text): the first line of the menu bar menu, e.g. "Pointer on ubuntu-imac".
+		let statusLine = self.statusLine
+		let setStatus: @convention(block) (String) -> Void = { text in statusLine.title = text }
 		// inject(kind, a, b): "move" x y · "button" n down(0/1) · "scroll" dy dx · "key" code down(0/1)
 		let injector = self.injector
 		let inject: @convention(block) (String, Double, Double) -> Void = { kind, a, b in
@@ -72,6 +108,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 		native.setObject(setRemote, forKeyedSubscript: "setRemote" as NSString)
 		native.setObject(heartbeat, forKeyedSubscript: "heartbeat" as NSString)
 		native.setObject(inject, forKeyedSubscript: "inject" as NSString)
+		native.setObject(setStatus, forKeyedSubscript: "setStatus" as NSString)
 		context.setObject(native, forKeyedSubscript: "__mnm" as NSString)
 
 		tap.onEvents = { [weak context] batch in
@@ -128,5 +165,5 @@ if isatty(STDOUT_FILENO) == 0 {
 let app = NSApplication.shared
 let delegate = AppDelegate()
 app.delegate = delegate
-app.setActivationPolicy(.regular)
+app.setActivationPolicy(.accessory) // menu bar only, no Dock icon
 app.run()

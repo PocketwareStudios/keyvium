@@ -19,6 +19,10 @@ pnpm test                       # core logic (src/core/*.test.ts)
 pnpm check                      # type-check
 ```
 
+It runs in the menu bar (mouse icon, no Dock icon): the menu shows where the pointer is, opens the
+window, and quits. Closing the window keeps it running; opening the app again shows the window.
+`--hidden` starts it with the menu bar item only.
+
 The first time, turn on **Mister Net Mouse** in System Settings › Privacy & Security ›
 Accessibility. Capture then starts by itself. Signing with a stable certificate keeps that permission
 across rebuilds. Logs go to `~/Library/Logs/MisterNetMouse.log`.
