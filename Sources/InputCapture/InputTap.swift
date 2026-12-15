@@ -3,11 +3,13 @@ import CoreGraphics
 import Foundation
 
 /// Watches this Mac's mouse and keyboard with a Quartz event tap, on a thread of its own, and hands
-/// the events over in batches on the main thread (about 60 a second).
+/// the events over in batches on the main thread (about 120 a second).
 ///
-/// The tap is an active one (`.defaultTap`) that lets every event through for now. That needs the
-/// Accessibility permission, the same one milestone 3 needs to swallow events while the pointer is on
-/// the other computer. Moves and scrolls are coalesced between batches.
+/// The tap is an active one (`.defaultTap`), which needs the Accessibility permission. In remote mode
+/// (`setRemote`) it swallows mouse and key events, so they only go to the other computer, and the
+/// cursor stays frozen. Two ways out that don't depend on the JavaScript side: ⌃⌥⌘Esc, and a
+/// watchdog that gives input back when `heartbeat()` hasn't been called for 2 s. Either one adds a
+/// `{type: "forcedLocal", reason}` event. Moves and scrolls are coalesced between batches.
 ///
 /// Events are dictionaries, ready for JavaScript (see src/core/events.ts).
 public final class InputTap {
@@ -27,6 +29,13 @@ public final class InputTap {
 	private var runLoop: CFRunLoop?
 	private var port: CFMachPort?
 	private var flushTimer: Timer?
+
+	// Remote mode, guarded by `lock` (the tap thread reads it).
+	private var remote = false
+	private var deadline = Date.distantFuture
+	/// Keys that went down while local: their key-up goes to the Mac even in remote mode.
+	private var localKeys = Set<Int64>()
+	private static let watchdog: TimeInterval = 2
 
 	public init() {}
 
@@ -79,13 +88,14 @@ public final class InputTap {
 		ready.wait()
 		self.thread = thread
 
-		flushTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 60, repeats: true) { [weak self] _ in self?.flush() }
+		flushTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 120, repeats: true) { [weak self] _ in self?.flush() }
 		isRunning = true
 		return true
 	}
 
 	public func stop() {
 		guard isRunning else { return }
+		setRemote(false, at: nil)
 		flushTimer?.invalidate()
 		flushTimer = nil
 		if let port { CGEvent.tapEnable(tap: port, enable: false); CFMachPortInvalidate(port) }
@@ -95,6 +105,36 @@ public final class InputTap {
 		thread = nil
 		isRunning = false
 		flush()
+	}
+
+	// MARK: Remote mode
+
+	/// On: swallow input and freeze the cursor. Off: give input back, the cursor at `point` (global
+	/// display coordinates) if given. Call on the main thread.
+	public func setRemote(_ on: Bool, at point: CGPoint?) {
+		lock.lock()
+		remote = on
+		deadline = on ? Date().addingTimeInterval(Self.watchdog) : .distantFuture
+		lock.unlock()
+		if !on, let point { CGWarpMouseCursorPosition(point) }
+		// Disassociated, the cursor stays put while mouse events keep their deltas.
+		CGAssociateMouseAndMouseCursorPosition(on ? 0 : 1)
+	}
+
+	/// Keeps remote mode alive: the JavaScript side calls it while the pointer is remote.
+	public func heartbeat() {
+		lock.lock()
+		if remote { deadline = Date().addingTimeInterval(Self.watchdog) }
+		lock.unlock()
+	}
+
+	/// Holds `lock`. Called on the tap thread.
+	private func forceLocal(_ reason: String) {
+		remote = false
+		deadline = .distantFuture
+		flushCoalesced()
+		pending.append(["type": "forcedLocal", "reason": reason])
+		DispatchQueue.main.async { CGAssociateMouseAndMouseCursorPosition(1) }
 	}
 
 	// MARK: Events
@@ -107,15 +147,34 @@ public final class InputTap {
 		flush()
 	}
 
-	fileprivate func handle(_ type: CGEventType, _ event: CGEvent) {
+	/// Records the event; true to swallow it (remote mode).
+	fileprivate func handle(_ type: CGEventType, _ event: CGEvent) -> Bool {
 		if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
 			// The system turns a slow tap off: turn it back on.
 			if let port { CGEvent.tapEnable(tap: port, enable: true) }
-			return
+			return false
 		}
 		let location = event.location
 		lock.lock()
 		defer { lock.unlock() }
+
+		if remote {
+			if Date() > deadline { forceLocal("watchdog") }
+			let hotkey: CGEventFlags = [.maskControl, .maskAlternate, .maskCommand]
+			if type == .keyDown, event.getIntegerValueField(.keyboardEventKeycode) == 0x35,
+			   event.flags.intersection(hotkey) == hotkey {
+				forceLocal("hotkey")
+				return true
+			}
+		}
+		if type == .keyDown || type == .keyUp {
+			let code = event.getIntegerValueField(.keyboardEventKeycode)
+			if type == .keyDown, !remote { localKeys.insert(code) }
+			if type == .keyUp, localKeys.remove(code) != nil, remote {
+				return false // went down on the Mac: let the Mac see it go up, don't forward it
+			}
+		}
+
 		switch type {
 		case .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged:
 			let dx = Double(event.getIntegerValueField(.mouseEventDeltaX))
@@ -157,6 +216,8 @@ public final class InputTap {
 		default:
 			break
 		}
+		// Modifier changes always reach the Mac too, so it never keeps a modifier stuck down.
+		return remote && type != .flagsChanged
 	}
 
 	/// Moves the coalesced move and scroll into `pending`, to keep the order with clicks and keys. Holds `lock`.
@@ -182,8 +243,8 @@ public final class InputTap {
 }
 
 private func tapCallback(proxy: CGEventTapProxy, type: CGEventType, event: CGEvent, userInfo: UnsafeMutableRawPointer?) -> Unmanaged<CGEvent>? {
-	if let userInfo {
-		Unmanaged<InputTap>.fromOpaque(userInfo).takeUnretainedValue().handle(type, event)
+	if let userInfo, Unmanaged<InputTap>.fromOpaque(userInfo).takeUnretainedValue().handle(type, event) {
+		return nil // remote mode: the event goes to the other computer only
 	}
-	return Unmanaged.passUnretained(event) // let it through (milestone 3: return nil while remote)
+	return Unmanaged.passUnretained(event)
 }

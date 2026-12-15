@@ -1,6 +1,20 @@
 // Drives linux/uinput.c (build/mnm-uinput): three virtual devices, one command per line on its stdin.
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { fileURLToPath } from 'node:url';
+
+/** build/mnm-uinput, found by going up from this file: agent/src/ in the repo, agent/agent/src/ once deployed. */
+export function findHelper(): string | undefined {
+	if (process.env.MNM_UINPUT) return process.env.MNM_UINPUT;
+	let dir = dirname(fileURLToPath(import.meta.url));
+	for (let i = 0; i < 4; i++) {
+		dir = dirname(dir);
+		const candidate = join(dir, 'build', 'mnm-uinput');
+		if (existsSync(candidate)) return candidate;
+	}
+}
 
 export const ABS_MAX = 65535;
 

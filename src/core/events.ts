@@ -6,7 +6,9 @@ export type InputEvent =
 	| { type: 'down' | 'up'; button: number; x: number; y: number; clicks: number }
 	| { type: 'scroll'; dx: number; dy: number }
 	| { type: 'keydown' | 'keyup'; code: number; repeat: boolean; flags: number }
-	| { type: 'flags'; code: number; flags: number };
+	| { type: 'flags'; code: number; flags: number }
+	// The host gave input back to the Mac on its own: ⌃⌥⌘Esc, or no heartbeat for 2 s.
+	| { type: 'forcedLocal'; reason: 'hotkey' | 'watchdog' };
 
 /** CGEventFlags bits, for display. */
 export const MODIFIERS: [number, string][] = [

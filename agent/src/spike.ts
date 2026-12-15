@@ -6,13 +6,10 @@
 //   node agent/src/spike.ts --click    also click the left button in the middle of the desktop
 //
 // Needs build/mnm-uinput (linux/build.sh) and access to /dev/uinput (linux/setup-uinput.sh).
-import { existsSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { EV_ABS, EV_KEY, EV_REL, EventReader, type InputEvent } from './evdev.ts';
 import { textToKeys, KEY_LEFTSHIFT } from './keymap.ts';
-import { ABS_MAX, Uinput } from './uinput.ts';
+import { ABS_MAX, Uinput, findHelper } from './uinput.ts';
 
 const { values: opts } = parseArgs({
 	options: {
@@ -22,16 +19,6 @@ const { values: opts } = parseArgs({
 	}
 });
 
-// build/mnm-uinput, found by going up from this file: agent/src/ in the repo, agent/agent/src/ once deployed.
-function findHelper(): string | undefined {
-	if (process.env.MNM_UINPUT) return process.env.MNM_UINPUT;
-	let dir = dirname(fileURLToPath(import.meta.url));
-	for (let i = 0; i < 4; i++) {
-		dir = dirname(dir);
-		const candidate = join(dir, 'build', 'mnm-uinput');
-		if (existsSync(candidate)) return candidate;
-	}
-}
 const helper = findHelper();
 if (!helper) {
 	console.error('build/mnm-uinput is missing: run linux/build.sh (or set MNM_UINPUT)');

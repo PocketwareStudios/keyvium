@@ -11,6 +11,10 @@ interface NativeInput {
 	start(): boolean;
 	stop(): void;
 	screens(): Screen[];
+	/** On: swallow input, freeze the cursor. Off: input back to the Mac, cursor at x, y (NaN: where it is). */
+	setRemote(on: boolean, x: number, y: number): void;
+	/** Call at least every 2 s while remote, or the host gives input back to the Mac. */
+	heartbeat(): void;
 }
 
 declare global {
@@ -25,7 +29,9 @@ const absent: NativeInput = {
 	requestTrust: () => {},
 	start: () => false,
 	stop: () => {},
-	screens: () => []
+	screens: () => [],
+	setRemote: () => {},
+	heartbeat: () => {}
 };
 
 export const native: NativeInput = globalThis.__mnm ?? absent;

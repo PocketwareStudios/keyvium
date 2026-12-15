@@ -47,11 +47,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 		let start: @convention(block) () -> Bool = { tap.start() }
 		let stop: @convention(block) () -> Void = { tap.stop() }
 		let screens: @convention(block) () -> [[String: Any]] = { Screens.list() }
+		// setRemote(on, x, y): x, y (global display coordinates) where to put the cursor when off; NaN = leave it.
+		let setRemote: @convention(block) (Bool, Double, Double) -> Void = { on, x, y in
+			tap.setRemote(on, at: x.isNaN || y.isNaN ? nil : CGPoint(x: x, y: y))
+		}
+		let heartbeat: @convention(block) () -> Void = { tap.heartbeat() }
 		native.setObject(trusted, forKeyedSubscript: "trusted" as NSString)
 		native.setObject(requestTrust, forKeyedSubscript: "requestTrust" as NSString)
 		native.setObject(start, forKeyedSubscript: "start" as NSString)
 		native.setObject(stop, forKeyedSubscript: "stop" as NSString)
 		native.setObject(screens, forKeyedSubscript: "screens" as NSString)
+		native.setObject(setRemote, forKeyedSubscript: "setRemote" as NSString)
+		native.setObject(heartbeat, forKeyedSubscript: "heartbeat" as NSString)
 		context.setObject(native, forKeyedSubscript: "__mnm" as NSString)
 
 		tap.onEvents = { [weak context] batch in

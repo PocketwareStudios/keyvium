@@ -49,17 +49,38 @@ linux/node.sh agent/agent/src/spike.js --type "hello"    # also types (focus a t
 
 `linux/node.sh` uses `node` from PATH, else the newest nvm one (nvm only loads in interactive shells).
 
+### The agent
+
+With the Mac app open (it shows a pairing code and listens on port 24801):
+
+```sh
+cd ~/.local/share/mister-net-mouse
+linux/node.sh agent/agent/src/main.js --server ws://<mac>.local:24801 --code <pairing code>
+```
+
+`--server` and `--code` are saved to `~/.config/mister-net-mouse/agent.json`; later runs need no
+flags. To start it with the desktop session, install the systemd user service (instructions at the
+top of `linux/mister-net-mouse-agent.service`).
+
+## Using it
+
+Push the pointer off the Mac's edge that faces the Ubuntu screen (Right by default, set in the app).
+While the pointer is there, the Mac's own input is swallowed and its cursor stays frozen at the
+edge. Move back over the opposite edge to return. **⌃⌥⌘Esc** always brings input back to the Mac,
+and so does losing the connection, or the app not answering for 2 s (watchdog in the event tap).
+⌘ types Ctrl on Ubuntu by default (so ⌘C/⌘V work), and ⌃ types Super.
+
 ## Layout
 
 | Path | What |
 | --- | --- |
-| `src/core/` | Platform-free TypeScript: screens and outer edges, events, key names. Unit-tested. |
-| `src/ui/` | The Svelte window (`App.svelte`) and the bridge to the host (`host.ts`). |
+| `src/core/` | Platform-free TypeScript: screens and edges, the edge-crossing `switcher.ts`, the `protocol.ts`, macOS → evdev `keys.ts`. Unit-tested. |
+| `src/ui/` | The Svelte window (`App.svelte`), the WebSocket server and pairing (`link.ts`), the bridge to the host (`host.ts`). |
 | `Sources/InputCapture/` | Swift: the event tap (`InputTap.swift`) and the display list (`Screens.swift`). |
 | `Sources/MisterNetMouse/` | The macOS app: hosts the bundle, installs `__mnm`, `--snapshot`. |
 | `macos/Info.plist`, `run.sh` | App bundle and build script (`build/Mister Net Mouse.app`). |
 | `linux/` | `uinput.c` (virtual keyboard, pointer and tablet; line commands on stdin), the udev rule, setup and build scripts. |
-| `agent/` | The Ubuntu agent (TypeScript, compiled to JS by `deploy.sh`): `uinput.ts` drives the helper, `evdev.ts` reads events back, `spike.ts`. |
+| `agent/` | The Ubuntu agent (TypeScript, compiled to JS by `deploy.sh`): `main.ts` (connects, replays input), `display.ts` (desktop size from Mutter over D-Bus), `uinput.ts`, `evdev.ts`, `spike.ts`. |
 
 ## Features (v1)
 
@@ -124,7 +145,11 @@ linux/node.sh agent/agent/src/spike.js --type "hello"    # also types (focus a t
    and deployed on ubuntu-pc and ubuntu-imac (both Ubuntu 26.04, GNOME Wayland). On ubuntu-imac the kernel
    delivers every event (`--verify`: keyboard 2/2, pointer 80/80, tablet 2/2). ubuntu-pc still needs the
    one-time `sudo` setup.
-3. Mac → Ubuntu over the LAN: edge crossing, mouse + keyboard, return on the opposite edge.
+3. Mac → Ubuntu over the LAN: edge crossing, mouse + keyboard, return on the opposite edge. **Built
+   2026-12-15**: the agent connects from ubuntu-imac with the pairing code and reads its desktop
+   (1920×1080 logical); crossing over by hand still to be tried. Positions are absolute (the
+   tablet device), so edges are exact and GNOME's acceleration doesn't apply. Not encrypted yet:
+   the pairing code only stops other devices from taking the connection (milestone 5).
 4. Screen placement UI and saved layout.
 5. Pairing + encryption, then role switch (Ubuntu as authoritative).
 6. Clipboard text.
