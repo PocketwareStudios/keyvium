@@ -8,6 +8,31 @@ Share one mouse and keyboard between two computers on the home network:
 Push the pointer off the edge of one screen and it appears on the other one, with the keyboard
 following. See [INTENTIONS.md](INTENTIONS.md) for the original brief.
 
+## Run it (macOS)
+
+Needs Node 22, pnpm, Xcode (Swift 6) and the svelte-appkit checkout at `~/Documents/github/svelte-appkit`.
+
+```sh
+./run.sh                        # build, sign with your Apple Development certificate, open the app
+./run.sh --snapshot /tmp/m.png  # render with made-up events, write a PNG, quit (no permission needed)
+pnpm test                       # core logic (src/core/*.test.ts)
+pnpm check                      # type-check
+```
+
+The first time, turn on **Mister Net Mouse** in System Settings › Privacy & Security ›
+Accessibility. Capture then starts by itself. Signing with a stable certificate keeps that permission
+across rebuilds. Logs go to `~/Library/Logs/MisterNetMouse.log`.
+
+## Layout
+
+| Path | What |
+| --- | --- |
+| `src/core/` | Platform-free TypeScript: screens and outer edges, events, key names. Unit-tested. |
+| `src/ui/` | The Svelte window (`App.svelte`) and the bridge to the host (`host.ts`). |
+| `Sources/InputCapture/` | Swift: the event tap (`InputTap.swift`) and the display list (`Screens.swift`). |
+| `Sources/MisterNetMouse/` | The macOS app: hosts the bundle, installs `__mnm`, `--snapshot`. |
+| `macos/Info.plist`, `run.sh` | App bundle and build script (`build/Mister Net Mouse.app`). |
+
 ## Features (v1)
 
 1. **Authoritative computer.** One machine owns the real mouse and keyboard (the "server"); the
@@ -39,7 +64,12 @@ following. See [INTENTIONS.md](INTENTIONS.md) for the original brief.
 - Transport: svelte-appkit's WebSocket server (`svelte-appkit/server`) and Bonjour discovery
   (`svelte-appkit/discovery`; Avahi on Ubuntu).
 
-## Open questions (decide before coding much)
+## Decisions
+
+- 2026-12-15: **Ubuntu runs a headless agent** (option 1b below) for v1. The Mac's UI configures both
+  machines. A GTK backend for svelte-appkit can come later.
+
+## Open questions
 
 1. **svelte-appkit has no Linux backend.** It covers AppKit, UIKit and Android only. Options:
    - a. Add a GTK 4 backend to svelte-appkit (QuickJS or a JS engine + GTK, like the Android one).
@@ -58,7 +88,9 @@ following. See [INTENTIONS.md](INTENTIONS.md) for the original brief.
 
 ## Milestones
 
-1. Mac-only spike: `CGEventTap` logs mouse/keys; a Svelte window shows them.
+1. Mac-only spike: `CGEventTap` logs mouse/keys; a Svelte window shows them. **Built 2026-12-15**:
+   pass-through tap on its own thread, events batched at 60 Hz, pointer position, screen and outer
+   edge shown live.
 2. Ubuntu spike: inject a mouse move and a key press through `uinput`.
 3. Mac → Ubuntu over the LAN: edge crossing, mouse + keyboard, return on the opposite edge.
 4. Screen placement UI and saved layout.

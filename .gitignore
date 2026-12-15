@@ -1,6 +1,8 @@
 node_modules/
 dist/
 .build/
+build/
+Sources/MisterNetMouse/Resources/app.js
 *.xcodeproj/
 .DS_Store
 .env
