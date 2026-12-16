@@ -102,6 +102,12 @@ edge. Move back over the opposite edge to return. **⌃⌥⌘Esc** always brings
 and so does losing the connection, or the app not answering for 2 s (watchdog in the event tap).
 ⌘ types Ctrl on Ubuntu by default (so ⌘C/⌘V work), and ⌃ types Super.
 
+**Clipboard.** Copied text follows the pointer: when control leaves a machine, that machine sends
+its clipboard if it changed, so it is already there when you paste on the other one. Text only, up
+to a million characters; "Share the clipboard" in the app turns it off for both machines. On Ubuntu
+the agent uses `xclip` through Xwayland (no focus needed from a background service), installed by
+`linux/setup-uinput.sh` (or `sudo apt install xclip`); `wl-clipboard` is the fallback.
+
 ## Layout
 
 | Path | What |
@@ -147,6 +153,10 @@ and so does losing the connection, or the app not answering for 2 s (watchdog in
 
 ## Decisions
 
+- 2026-12-15: **Clipboard syncs when control changes machine**, like Barrier: no polling, and the
+  text sent is the one copied last on the machine you just left. Ubuntu side through `xclip`
+  (Mutter bridges the Wayland clipboard to Xwayland, which any client may read and own).
+
 - 2026-12-15: **The iMac is the authoritative machine.** On Wayland the agent grabs the real mouse
   through evdev and drives the pointer itself (no pointer position from GNOME). The
   InputCapture portal + libei would be the proper Wayland way; a possible later step.
@@ -188,5 +198,7 @@ and so does losing the connection, or the app not answering for 2 s (watchdog in
 4. Screen placement UI and saved layout.
 5. Pairing + encryption, then role switch (Ubuntu as authoritative). **Role switch built
    2026-12-15** (protocol v2), ahead of encryption, which is still to do; the agent runs as a
-   systemd user service on ubuntu-imac. Waiting on `setup-capture.sh` there.
-6. Clipboard text.
+   systemd user service on ubuntu-imac; `setup-capture.sh` done there.
+6. Clipboard text. **Built 2026-12-15**: the Mac side was tried with a stand-in agent, and the
+   agent's xclip read/write on ubuntu-imac. Needs `xclip` installed there; a full copy/paste by hand
+   still to be tried.

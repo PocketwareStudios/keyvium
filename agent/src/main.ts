@@ -20,11 +20,13 @@ import {
 	type Authority as Role,
 	type Desktop,
 	type MacMessage,
-	type RemoteInput
+	type RemoteInput,
+	type Role as Settings
 } from '../../src/core/protocol.ts';
-import type { Edge } from '../../src/core/screens.ts';
 import { Authority, type AuthorityResult, type Captured } from './authority.ts';
+import { ClipSync } from '../../src/core/clipboard.ts';
 import { Capture } from './capture.ts';
+import { Clipboard } from './clipboard.ts';
 import { boundingDesktop, queryMonitors, type LogicalMonitor } from './display.ts';
 import { Uinput, findHelper, type Button } from './uinput.ts';
 
@@ -116,6 +118,27 @@ function apply(ev: RemoteInput) {
 	}
 }
 
+// ---- Clipboard: follows the pointer (src/core/clipboard.ts) ----
+
+const clipboard = new Clipboard();
+const clip = new ClipSync();
+let shareClip = false;
+console.log(clipboard.tool ? `clipboard via ${clipboard.tool === 'wl' ? 'wl-clipboard' : 'xclip'}` : 'no clipboard tool (install xclip to share the clipboard)');
+
+/** Control is leaving this machine: send the clipboard if it changed. */
+async function sendClip() {
+	if (!shareClip || !clipboard.tool) return;
+	const text = clip.outgoing(await clipboard.read());
+	if (text !== undefined) send({ t: 'clip', text });
+	else if (clip.tooLarge) console.error('The copied text is too large to share (over a million characters).');
+}
+
+function receiveClip(text: string) {
+	if (!shareClip) return;
+	const t = clip.incoming(text);
+	if (t !== undefined) clipboard.write(t);
+}
+
 // ---- This machine is authoritative ----
 
 const authority = new Authority();
@@ -141,6 +164,7 @@ function run(r: AuthorityResult) {
 	if (r.cross !== undefined) {
 		flush();
 		send({ t: 'cross', at: r.cross });
+		void sendClip();
 	}
 	if (r.toMac.length) {
 		toMac.push(...r.toMac);
@@ -164,7 +188,8 @@ function flush() {
 	toMac = [];
 }
 
-function setRole(next: Role, side: Edge) {
+function setRole({ authority: next, side, clip: share }: Settings) {
+	shareClip = share === true;
 	authority.macSide = OPPOSITE[side];
 	if (next === role) return;
 	role = next;
@@ -238,17 +263,22 @@ function connect() {
 		switch (msg.t) {
 			case 'welcome':
 				welcomed = true;
+				clip.last = null; // the Mac may have restarted
 				console.log(`connected to ${server}`);
-				setRole(msg.authority, msg.side);
+				setRole(msg);
 				return;
 			case 'role':
-				setRole(msg.authority, msg.side);
+				setRole(msg);
 				return;
 			case 'input':
 				for (const ev of msg.ev) apply(ev);
 				return;
 			case 'leave':
 				releaseAll();
+				void sendClip();
+				return;
+			case 'clip':
+				receiveClip(msg.text);
 				return;
 			case 'return':
 				if (role === 'agent' && authority.where === 'mac') run(authority.comeBack(msg.at));

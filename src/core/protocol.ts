@@ -38,16 +38,26 @@ export type AgentMessage =
 	// Agent authoritative:
 	| { t: 'cross'; at: number } // the pointer goes over to the Mac, entering at `at` (0..1) along the edge
 	| { t: 'input'; ev: AgentInput[] }
-	| { t: 'released' }; // the agent took the pointer back by itself (hotkey, watchdog)
+	| { t: 'released' } // the agent took the pointer back by itself (hotkey, watchdog)
+	| { t: 'clip'; text: string }; // this machine's clipboard, sent as control leaves it
 
 export type MacMessage =
-	| { t: 'welcome'; name: string; authority: Authority; side: Edge }
-	| { t: 'role'; authority: Authority; side: Edge } // settings changed in the app
+	| ({ t: 'welcome'; name: string } & Role)
+	| ({ t: 'role' } & Role) // settings changed in the app
 	| { t: 'return'; at: number } // agent authoritative: the pointer comes back, at `at` along the edge
 	| { t: 'input'; ev: RemoteInput[] }
 	| { t: 'enter' }
 	| { t: 'leave' } // pointer back on the Mac: release every key and button still down
+	| { t: 'clip'; text: string } // the Mac's clipboard, sent as control leaves it
 	| { t: 'ping' };
+
+/** What the Mac app's settings decide for both machines. */
+export interface Role {
+	authority: Authority;
+	side: Edge;
+	/** Share the clipboard; when false neither side sends it. Absent from older apps: false. */
+	clip?: boolean;
+}
 
 /** WebSocket close codes the Mac uses. */
 export const CLOSE_BAD_CODE = 4001;

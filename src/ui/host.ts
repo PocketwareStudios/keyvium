@@ -19,6 +19,9 @@ interface NativeInput {
 	inject(kind: 'move' | 'button' | 'scroll' | 'key', a: number, b: number): void;
 	/** The status line at the top of the menu bar menu. */
 	setStatus(text: string): void;
+	/** The pasteboard's text, "" when it holds none. */
+	clipboard(): string;
+	setClipboard(text: string): void;
 }
 
 declare global {
@@ -37,7 +40,9 @@ const absent: NativeInput = {
 	setRemote: () => {},
 	heartbeat: () => {},
 	inject: () => {},
-	setStatus: () => {}
+	setStatus: () => {},
+	clipboard: () => '',
+	setClipboard: () => {}
 };
 
 export const native: NativeInput = globalThis.__mnm ?? absent;

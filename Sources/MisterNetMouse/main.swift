@@ -100,6 +100,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 			default: break
 			}
 		}
+		// clipboard(): the general pasteboard's text, "" if none. setClipboard(text) replaces it.
+		let clipboard: @convention(block) () -> String = { NSPasteboard.general.string(forType: .string) ?? "" }
+		let setClipboard: @convention(block) (String) -> Void = { text in
+			NSPasteboard.general.clearContents()
+			NSPasteboard.general.setString(text, forType: .string)
+		}
+		native.setObject(clipboard, forKeyedSubscript: "clipboard" as NSString)
+		native.setObject(setClipboard, forKeyedSubscript: "setClipboard" as NSString)
 		native.setObject(trusted, forKeyedSubscript: "trusted" as NSString)
 		native.setObject(requestTrust, forKeyedSubscript: "requestTrust" as NSString)
 		native.setObject(start, forKeyedSubscript: "start" as NSString)

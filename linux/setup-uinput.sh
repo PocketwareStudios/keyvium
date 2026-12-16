@@ -1,12 +1,16 @@
 #!/bin/sh
 # One-time setup on the Ubuntu machine (asks for your password): loads the uinput module at boot and
 # installs the udev rule that gives the desktop user access to /dev/uinput. No logout needed.
-# Also installs Ubuntu's Node.js if it is missing (the agent runs on it).
+# Also installs Ubuntu's Node.js if it is missing (the agent runs on it), and xclip (clipboard sharing).
 set -e
 cd "$(dirname "$0")"
 if ! command -v node >/dev/null && ! ls "$HOME"/.nvm/versions/node/v*/bin/node >/dev/null 2>&1; then
 	echo "Installing Node.js (apt)..."
 	sudo apt-get install -y nodejs
+fi
+if ! command -v xclip >/dev/null; then
+	echo "Installing xclip (apt), for clipboard sharing..."
+	sudo apt-get install -y xclip
 fi
 sudo install -m 644 60-mister-net-mouse.rules /etc/udev/rules.d/60-mister-net-mouse.rules
 echo uinput | sudo tee /etc/modules-load.d/mister-net-mouse.conf >/dev/null

@@ -9,11 +9,11 @@ import {
 	CLOSE_BUSY,
 	PROTOCOL_VERSION,
 	type AgentMessage,
-	type Authority,
 	type Desktop,
-	type MacMessage
+	type MacMessage,
+	type Role
 } from '../core/protocol.ts';
-import type { Edge } from '../core/screens.ts';
+import { MAX_CLIP_CHARS } from '../core/clipboard.ts';
 
 export interface Agent {
 	name: string;
@@ -27,11 +27,6 @@ export interface LinkEvents {
 	/** Messages after the hello (desktop changes are handled here). */
 	message(message: AgentMessage): void;
 	error(message: string): void;
-}
-
-export interface Role {
-	authority: Authority;
-	side: Edge;
 }
 
 const HELLO_TIMEOUT_MS = 5000;
@@ -48,7 +43,7 @@ export class Link {
 		private readonly on: LinkEvents,
 		name: string
 	) {
-		this.server = new WebSocketServer({ port, maxPayload: 64 * 1024, bonjour: { type: BONJOUR_TYPE, name } });
+		this.server = new WebSocketServer({ port, maxPayload: 4 * MAX_CLIP_CHARS, bonjour: { type: BONJOUR_TYPE, name } });
 		this.server.on('listening', () => {
 			const a = this.server.address();
 			if (a) on.listening(a.port, a.addresses);

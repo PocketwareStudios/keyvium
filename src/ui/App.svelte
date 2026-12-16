@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ClipSync } from '../core/clipboard.ts';
 	import { buttonName, modifierText, type InputEvent } from '../core/events.ts';
 	import { keyName } from '../core/keys.ts';
 	import { DEFAULT_PORT, type AgentMessage, type Authority, type MacMessage } from '../core/protocol.ts';
@@ -16,9 +17,10 @@
 	let side = $state<Edge>(SIDES.includes(saved.side) ? saved.side : DEFAULT_CONFIG.side);
 	let cmdAsCtrl = $state<boolean>(saved.cmdAsCtrl ?? DEFAULT_CONFIG.cmdAsCtrl);
 	let authority = $state<Authority>(saved.authority === 'agent' ? 'agent' : 'mac');
+	let shareClip = $state<boolean>(saved.clip ?? true);
 	let code = $state<string>(localStorage.getItem('mnm.code') ?? newCode());
 	$effect(() => {
-		localStorage.setItem('mnm.settings', JSON.stringify({ side, cmdAsCtrl, authority }));
+		localStorage.setItem('mnm.settings', JSON.stringify({ side, cmdAsCtrl, authority, clip: shareClip }));
 		localStorage.setItem('mnm.code', code);
 		switcher.config.side = side;
 		switcher.config.cmdAsCtrl = cmdAsCtrl;
@@ -27,7 +29,7 @@
 	});
 	// Role changes: tell the agent; the side that stops being authoritative lets go of everything.
 	$effect(() => {
-		const role = { authority, side };
+		const role = { authority, side, clip: shareClip };
 		if (role.authority === 'agent' && switcher.where === 'remote') {
 			apply(switcher.forceLocal());
 			native.setRemote(false, NaN, NaN);
@@ -58,11 +60,12 @@
 		receiver.screens = screens;
 	});
 
-	const link = new Link(DEFAULT_PORT, () => code, () => ({ authority, side }), {
+	const link = new Link(DEFAULT_PORT, () => code, () => ({ authority, side, clip: shareClip }), {
 		listening: (port, addresses) => (listening = `port ${port} on ${addresses.join(', ') || 'no network'}`),
 		message: (m) => fromAgent(m),
 		agent: (a) => {
 			agent = a;
+			clip.last = null; // a new agent has its own clipboard
 			switcher.desktop = authority === 'mac' ? (a?.desktop ?? null) : null;
 			if (!a && receiver.active) {
 				inject(receiver.release());
@@ -81,10 +84,40 @@
 		link.send(message);
 	}
 
+	// ---- Clipboard: follows the pointer (src/core/clipboard.ts) ----
+	const clip = new ClipSync();
+
+	/** Control is leaving this Mac: send the pasteboard if it changed. */
+	function sendClip() {
+		if (!shareClip || !agent) return;
+		const text = clip.outgoing(native.clipboard());
+		if (text !== undefined) {
+			send({ t: 'clip', text });
+			addLog(`clipboard → ${agent.name} (${chars(text)})`);
+		} else if (clip.tooLarge) notice = 'The copied text is too large to share (over a million characters).';
+	}
+
+	function receiveClip(text: string) {
+		if (!shareClip) return;
+		const t = clip.incoming(text);
+		if (t === undefined) return;
+		native.setClipboard(t);
+		addLog(`clipboard ← ${agent?.name ?? 'Ubuntu'} (${chars(t)})`);
+	}
+
+	function chars(t: string) {
+		return t.length === 1 ? '1 character' : `${t.length.toLocaleString()} characters`;
+	}
+
+	function addLog(text: string) {
+		log = [{ id: nextId++, text }, ...log].slice(0, LOG_SIZE);
+	}
+
 	/** Carries out what the switcher decided. */
 	function apply(r: SwitchResult) {
 		if (r.entered) {
 			native.setRemote(true, NaN, NaN);
+			sendClip();
 			send({ t: 'enter' });
 		}
 		if (r.input.length) send({ t: 'input', ev: r.input });
@@ -97,6 +130,7 @@
 
 	/** Input from the agent, when it is authoritative. */
 	function fromAgent(m: AgentMessage) {
+		if (m.t === 'clip') return receiveClip(m.text);
 		if (authority !== 'agent') return;
 		switch (m.t) {
 			case 'cross':
@@ -106,11 +140,15 @@
 			case 'input': {
 				const r = receiver.handle(m.ev);
 				inject(r.inject);
-				if (r.back !== undefined) send({ t: 'return', at: r.back });
+				if (r.back !== undefined) {
+					sendClip();
+					send({ t: 'return', at: r.back });
+				}
 				receiving = receiver.active;
 				return;
 			}
 			case 'released':
+				if (receiver.active) sendClip();
 				inject(receiver.release());
 				receiving = false;
 				return;
@@ -294,6 +332,10 @@
 		<box direction="row" gap={8} align="center">
 			<toggle checked={cmdAsCtrl} onchange={(e) => (cmdAsCtrl = e.currentTarget.checked)} />
 			<text>⌘ ↔ Ctrl: ⌘ types Ctrl on Ubuntu, and its Ctrl types ⌘ here</text>
+		</box>
+		<box direction="row" gap={8} align="center">
+			<toggle checked={shareClip} onchange={(e) => (shareClip = e.currentTarget.checked)} />
+			<text>Share the clipboard: copied text follows the pointer to the other computer</text>
 		</box>
 		<box direction="row" gap={8} align="center">
 			<toggle checked={capturing} disabled={!trusted} onchange={(e) => setCapture(e.currentTarget.checked)} />
