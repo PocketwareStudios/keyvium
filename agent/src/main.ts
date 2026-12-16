@@ -127,7 +127,7 @@ console.log(clipboard.tool ? `clipboard via ${clipboard.tool === 'wl' ? 'wl-clip
 
 /** Control is leaving this machine: send the clipboard if it changed. */
 async function sendClip() {
-	if (!shareClip || !clipboard.tool) return;
+	if (!shareClip) return; // read() says once if there is no clipboard tool
 	const text = clip.outgoing(await clipboard.read());
 	if (text !== undefined) send({ t: 'clip', text });
 	else if (clip.tooLarge) console.error('The copied text is too large to share (over a million characters).');

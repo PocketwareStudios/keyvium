@@ -38,15 +38,18 @@ function environment(): NodeJS.ProcessEnv {
 }
 
 export class Clipboard {
-	readonly tool: Tool | null;
+	private found: Tool | null = null;
 	private warned = false;
 
-	constructor() {
+	/** The tool in use; looked for again while there is none, so installing xclip needs no restart. */
+	get tool(): Tool | null {
+		if (this.found) return this.found;
 		const forced = process.env.MNM_CLIPBOARD;
-		if (forced === 'xclip' || forced === 'wl') this.tool = forced;
-		else if (has('xclip')) this.tool = 'xclip';
-		else if (has('wl-paste') && has('wl-copy')) this.tool = 'wl';
-		else this.tool = null;
+		if (forced === 'xclip' || forced === 'wl') this.found = forced;
+		else if (has('xclip')) this.found = 'xclip';
+		else if (has('wl-paste') && has('wl-copy')) this.found = 'wl';
+		if (this.found) this.warned = false;
+		return this.found;
 	}
 
 	/** The clipboard's text; null when empty, not text, or unreadable. */
