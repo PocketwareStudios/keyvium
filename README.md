@@ -199,6 +199,5 @@ the agent uses `xclip` through Xwayland (no focus needed from a background servi
 5. Pairing + encryption, then role switch (Ubuntu as authoritative). **Role switch built
    2026-12-15** (protocol v2), ahead of encryption, which is still to do; the agent runs as a
    systemd user service on ubuntu-imac; `setup-capture.sh` done there.
-6. Clipboard text. **Built 2026-12-15**: the Mac side was tried with a stand-in agent, and the
-   agent's xclip read/write on ubuntu-imac. Needs `xclip` installed there; a full copy/paste by hand
-   still to be tried.
+6. Clipboard text. **Done 2026-12-15**: copy and paste work both ways between the Mac and
+   ubuntu-imac (xclip installed there).
