@@ -4,7 +4,7 @@
 //    is on the Mac) through mnm-capture, drives GNOME's pointer itself, and sends input to the Mac
 //    once the pointer goes over the edge facing it.
 //
-//   node agent/agent/src/main.js --server ws://MacBook.local:24801 --code 123456
+//   node agent/agent/src/main.js --server ws://MacBook.local:24801 --code <code from the Mac app>
 //
 // --server and --code are saved to ~/.config/mister-net-mouse/agent.json, so later runs (and the
 // systemd user service) need no flags. Reconnects every 2 s while the Mac is away.
@@ -23,11 +23,13 @@ import {
 	type RemoteInput,
 	type Role as Settings
 } from '../../src/core/protocol.ts';
+import { SecureChannel, isKeyFrame, strongCode } from '../../src/core/secure.ts';
 import { Authority, type AuthorityResult, type Captured } from './authority.ts';
 import { ClipSync } from '../../src/core/clipboard.ts';
 import { Capture } from './capture.ts';
 import { Clipboard } from './clipboard.ts';
 import { followGnomeMouse, mouseDpi } from './gnome-mouse.ts';
+import { nodeCrypto } from './node-crypto.ts';
 import { boundingDesktop, queryMonitors, type LogicalMonitor } from './display.ts';
 import { Uinput, findHelper, type Button } from './uinput.ts';
 
@@ -63,6 +65,10 @@ if (!config.server || !config.code) {
 	process.exit(2);
 }
 const { server, code } = config as Required<Config>;
+if (!strongCode(code)) {
+	console.error('This pairing code is from before encryption: copy the new one from the Mac app (Copy code) and run once with --code <code>.');
+	process.exit(2);
+}
 
 const helper = findHelper();
 if (!helper) {
@@ -256,22 +262,44 @@ function stopAuthority() {
 // ---- Connection ----
 
 let socket: WebSocket | null = null;
+let channel: SecureChannel | null = null;
 
 function send(message: AgentMessage) {
-	if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
+	if (socket?.readyState === WebSocket.OPEN && channel?.ready) socket.send(channel.seal(JSON.stringify(message)));
 }
 
 function connect() {
 	const ws = new WebSocket(server);
+	const secure = new SecureChannel(nodeCrypto, 'agent', code);
 	let welcomed = false;
 	ws.addEventListener('open', () => {
-		socket = ws;
-		send({ t: 'hello', v: PROTOCOL_VERSION, name: hostname(), code, desktop });
+		ws.send(secure.keyFrame()); // then wait for the Mac's key
 	});
 	ws.addEventListener('message', (event) => {
+		const frame = String(event.data);
+		if (!secure.ready) {
+			let key: unknown;
+			try {
+				key = JSON.parse(frame);
+			} catch {
+				return ws.close();
+			}
+			if (!isKeyFrame(key)) return ws.close();
+			secure.start(key.key);
+			socket = ws;
+			channel = secure;
+			send({ t: 'hello', v: PROTOCOL_VERSION, name: hostname(), desktop });
+			return;
+		}
+		const text = secure.open(frame);
+		if (text === null) {
+			// Not from someone with the code (or tampered with): drop the connection.
+			console.error(welcomed ? 'a frame from the Mac did not authenticate: reconnecting' : 'the Mac did not prove it has the pairing code');
+			return ws.close();
+		}
 		let msg: MacMessage;
 		try {
-			msg = JSON.parse(String(event.data));
+			msg = JSON.parse(text);
 		} catch {
 			return;
 		}
@@ -305,7 +333,10 @@ function connect() {
 	});
 	ws.addEventListener('close', (event) => {
 		releaseAll();
-		if (socket === ws) socket = null;
+		if (socket === ws) {
+			socket = null;
+			channel = null;
+		}
 		// Without the Mac, GNOME gets the real mouse and keyboard back.
 		if (role === 'agent') {
 			role = 'mac';

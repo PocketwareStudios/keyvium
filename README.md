@@ -69,8 +69,20 @@ cd ~/.local/share/mister-net-mouse
 linux/node.sh agent/agent/src/main.js --server ws://<mac>.local:24801 --code <pairing code>
 ```
 
-`--server` and `--code` are saved to `~/.config/mister-net-mouse/agent.json`; later runs need no
-flags. To start it with the desktop session, install the systemd user service (instructions at the
+`--server` and `--code` are saved to `~/.config/mister-net-mouse/agent.json` (mode 600); later runs
+need no flags. **Copy code** in the Mac app puts the code on the clipboard.
+
+### Encryption
+
+The pairing code (25 characters, about 125 bits, from the system's secure random generator) is the
+shared secret of the link, protocol v3 (`src/core/secure.ts`). Each connection starts with a fresh
+X25519 key exchange; HKDF-SHA256 over the shared secret, salted with the code and bound to both
+public keys, gives one key per direction; every message is then ChaCha20-Poly1305 with a counter
+nonce, so a tampered, replayed or reordered frame closes the connection. Only someone with the code
+can derive the keys: the agent's encrypted hello proves it to the Mac, the Mac's welcome proves it
+to the agent. CryptoKit on the Mac (`Sources/InputCapture/Crypto.swift`), node:crypto in the agent.
+**New code** disconnects the agent until it gets the new one; codes from before encryption (6
+digits) are replaced automatically and refused by the agent. To start it with the desktop session, install the systemd user service (instructions at the
 top of `linux/mister-net-mouse-agent.service`).
 
 ### Ubuntu as the authoritative machine
@@ -154,6 +166,11 @@ the agent uses `xclip` through Xwayland (no focus needed from a background servi
 
 ## Decisions
 
+- 2026-12-19: **Encryption with a long pre-shared pairing code** (Noise NNpsk0-like, no library)
+  rather than TLS: no certificates to make or pin, and the same TypeScript protocol code on both
+  sides. A 6-digit code could be brute-forced offline from one recorded handshake, so the code is
+  now 25 characters and entered once.
+
 - 2026-12-15: **Clipboard syncs when control changes machine**, like Barrier: no polling, and the
   text sent is the one copied last on the machine you just left. Ubuntu side through `xclip`
   (Mutter bridges the Wayland clipboard to Xwayland, which any client may read and own).
@@ -194,11 +211,12 @@ the agent uses `xclip` through Xwayland (no focus needed from a background servi
 3. Mac → Ubuntu over the LAN: edge crossing, mouse + keyboard, return on the opposite edge. **Built
    2026-12-15**: the agent connects from ubuntu-imac with the pairing code and reads its desktop
    (1920×1080 logical); crossing over by hand still to be tried. Positions are absolute (the
-   tablet device), so edges are exact and GNOME's acceleration doesn't apply. Not encrypted yet:
-   the pairing code only stops other devices from taking the connection (milestone 5).
+   tablet device), so edges are exact and GNOME's acceleration doesn't apply.
 4. Screen placement UI and saved layout.
 5. Pairing + encryption, then role switch (Ubuntu as authoritative). **Role switch built
-   2026-12-15** (protocol v2), ahead of encryption, which is still to do; the agent runs as a
-   systemd user service on ubuntu-imac; `setup-capture.sh` done there.
+   2026-12-15** (protocol v2); the agent runs as a systemd user service on ubuntu-imac.
+   **Encryption done 2026-12-19** (protocol v3, see Encryption above): CryptoKit and node:crypto
+   cross-checked byte for byte; the Mac refuses v2 agents and wrong codes; ubuntu-imac connects with the
+   new code.
 6. Clipboard text. **Done 2026-12-15**: copy and paste work both ways between the Mac and
    ubuntu-imac (xclip installed there).

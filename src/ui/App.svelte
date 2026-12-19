@@ -6,8 +6,9 @@
 	import { Receiver, type Injection } from '../core/receiver.ts';
 	import { outerEdgeAt, screenAt, type Edge, type Screen } from '../core/screens.ts';
 	import { DEFAULT_CONFIG, Switcher, type SwitchResult } from '../core/switcher.ts';
-	import { native, onInput, onScreensChanged } from './host.ts';
-	import { Link, newCode, type Agent } from './link.ts';
+	import { strongCode } from '../core/secure.ts';
+	import { native, newCode, onInput, onScreensChanged, primitives } from './host.ts';
+	import { Link, type Agent } from './link.ts';
 
 	const LOG_SIZE = 30;
 	const SIDES: Edge[] = ['left', 'right', 'top', 'bottom'];
@@ -18,7 +19,10 @@
 	let cmdAsCtrl = $state<boolean>(saved.cmdAsCtrl ?? DEFAULT_CONFIG.cmdAsCtrl);
 	let authority = $state<Authority>(saved.authority === 'agent' ? 'agent' : 'mac');
 	let shareClip = $state<boolean>(saved.clip ?? true);
-	let code = $state<string>(localStorage.getItem('mnm.code') ?? newCode());
+	// The pairing code is the key to the encrypted link: a stored code from before encryption (6 digits)
+	// is replaced by a strong one.
+	const storedCode = localStorage.getItem('mnm.code') ?? '';
+	let code = $state<string>(strongCode(storedCode) ? storedCode : newCode());
 	$effect(() => {
 		localStorage.setItem('mnm.settings', JSON.stringify({ side, cmdAsCtrl, authority, clip: shareClip }));
 		localStorage.setItem('mnm.code', code);
@@ -60,7 +64,9 @@
 		receiver.screens = screens;
 	});
 
-	const link = new Link(DEFAULT_PORT, () => code, () => ({ authority, side, clip: shareClip }), {
+	const crypto = primitives();
+	if (!crypto) throw new Error('Mister Net Mouse needs its macOS host (CryptoKit) for the encrypted link');
+	const link = new Link(DEFAULT_PORT, crypto, () => code, () => ({ authority, side, clip: shareClip }), {
 		listening: (port, addresses) => (listening = `port ${port} on ${addresses.join(', ') || 'no network'}`),
 		message: (m) => fromAgent(m),
 		agent: (a) => {
@@ -306,8 +312,16 @@
 		{/if}
 		<box direction="row" gap={8} align="center">
 			<text>Pairing code</text>
-			<text size={17} weight="bold">{code}</text>
-			<button onclick={() => (code = newCode())}>New code</button>
+			<text size={15} weight="bold">{code}</text>
+		</box>
+		<box direction="row" gap={8} align="center">
+			<button onclick={() => native.setClipboard(code)}>Copy code</button>
+			<button
+				onclick={() => {
+					code = newCode();
+					link.drop('new pairing code');
+				}}>New code</button>
+			<text color="secondary">The link is encrypted with this code; give it to the agent once (--code).</text>
 		</box>
 		{#if notice}
 			<text color="secondary">{notice}</text>

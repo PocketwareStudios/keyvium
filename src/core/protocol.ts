@@ -1,12 +1,13 @@
 // What the Mac (WebSocket server, in the app) and the Ubuntu agent (client) say to each other.
-// JSON text messages; svelte-appkit's server carries text only.
+// JSON messages, each encrypted after a short clear handshake (src/core/secure.ts); svelte-appkit's
+// server carries text only, so frames are base64.
 //
 // `side` is where the agent's screen is, seen from the Mac. When the agent is authoritative it
 // owns the pointer while it is on its own screen, and the Mac drives its own cursor from the agent's
 // relative motion until the pointer comes back over that same edge.
 import type { Edge } from './screens.ts';
 
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 3;
 export const DEFAULT_PORT = 24801;
 export const BONJOUR_TYPE = '_mnm._tcp';
 
@@ -35,7 +36,7 @@ export interface Desktop {
 }
 
 export type AgentMessage =
-	| { t: 'hello'; v: number; name: string; code: string; desktop: Desktop }
+	| { t: 'hello'; v: number; name: string; desktop: Desktop } // first encrypted frame: proves the code
 	| { t: 'desktop'; desktop: Desktop } // the layout changed
 	// Agent authoritative:
 	| { t: 'cross'; at: number } // the pointer goes over to the Mac, entering at `at` (0..1) along the edge

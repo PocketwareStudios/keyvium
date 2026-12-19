@@ -1,6 +1,18 @@
 // The native side, installed by the macOS host before the bundle runs (Sources/MisterNetMouse/Bridge.swift).
 import type { InputEvent } from '../core/events.ts';
 import type { Screen } from '../core/screens.ts';
+import type { Primitives } from '../core/secure.ts';
+
+/** CryptoKit (Sources/InputCapture/Crypto.swift): failures return "". */
+interface NativeCrypto {
+	x25519(): [string, string];
+	shared(priv: string, peerPub: string): string;
+	hkdf(ikm: string, salt: string, info: string, length: number): string;
+	seal(key: string, counter: number, plaintext: string): string;
+	open(key: string, counter: number, sealed: string): string;
+	/** A new 25-character pairing code from the secure random generator. */
+	newCode(): string;
+}
 
 interface NativeInput {
 	/** Accessibility permission, needed for the event tap. */
@@ -23,6 +35,7 @@ interface NativeInput {
 	/** The pasteboard's text, "" when it holds none. */
 	clipboard(): string;
 	setClipboard(text: string): void;
+	crypto?: NativeCrypto;
 }
 
 declare global {
@@ -47,6 +60,31 @@ const absent: NativeInput = {
 };
 
 export const native: NativeInput = globalThis.__mnm ?? absent;
+
+/** The secure channel's primitives, or null without the host (no encryption, no link). */
+export function primitives(): Primitives | null {
+	const c = native.crypto;
+	if (!c) return null;
+	return {
+		x25519: () => {
+			const [priv, pub] = c.x25519();
+			return { priv, pub };
+		},
+		shared: (priv, pub) => {
+			const s = c.shared(priv, pub);
+			if (!s) throw new Error('bad public key');
+			return s;
+		},
+		hkdf: (ikm, salt, info, length) => c.hkdf(ikm, salt, info, length),
+		seal: (key, counter, text) => c.seal(key, counter, text),
+		open: (key, counter, sealed) => c.open(key, counter, sealed) || null
+	};
+}
+
+/** A new pairing code (the host's secure random generator). */
+export function newCode(): string {
+	return native.crypto?.newCode() ?? '';
+}
 
 export function onInput(fn: (batch: InputEvent[]) => void) {
 	globalThis.__mnmEvents = fn;

@@ -106,6 +106,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 			NSPasteboard.general.clearContents()
 			NSPasteboard.general.setString(text, forType: .string)
 		}
+		// The secure channel's primitives (src/core/secure.ts) and new pairing codes.
+		let crypto = JSValue(newObjectIn: context)!
+		let x25519: @convention(block) () -> [String] = { ChannelCrypto.x25519() }
+		let shared: @convention(block) (String, String) -> String = { ChannelCrypto.shared($0, $1) }
+		let hkdf: @convention(block) (String, String, String, Int) -> String = { ChannelCrypto.hkdf($0, $1, $2, $3) }
+		let seal: @convention(block) (String, Double, String) -> String = { ChannelCrypto.seal($0, $1, $2) }
+		let open: @convention(block) (String, Double, String) -> String = { ChannelCrypto.open($0, $1, $2) }
+		let newCode: @convention(block) () -> String = { ChannelCrypto.newCode() }
+		crypto.setObject(x25519, forKeyedSubscript: "x25519" as NSString)
+		crypto.setObject(shared, forKeyedSubscript: "shared" as NSString)
+		crypto.setObject(hkdf, forKeyedSubscript: "hkdf" as NSString)
+		crypto.setObject(seal, forKeyedSubscript: "seal" as NSString)
+		crypto.setObject(open, forKeyedSubscript: "open" as NSString)
+		crypto.setObject(newCode, forKeyedSubscript: "newCode" as NSString)
+		native.setObject(crypto, forKeyedSubscript: "crypto" as NSString)
 		native.setObject(clipboard, forKeyedSubscript: "clipboard" as NSString)
 		native.setObject(setClipboard, forKeyedSubscript: "setClipboard" as NSString)
 		native.setObject(trusted, forKeyedSubscript: "trusted" as NSString)

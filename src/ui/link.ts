@@ -1,7 +1,8 @@
 // The Mac's end of the connection: a WebSocket server the Ubuntu agent connects to. One agent at a
-// time, which must send the pairing code in its hello. Not encrypted yet (milestone 5): the code only
-// keeps other devices on the network from receiving this Mac's input by connecting first.
+// time. Every connection is encrypted with keys only a holder of the pairing code can derive
+// (src/core/secure.ts): the agent's first encrypted frame, its hello, proves it has the code.
 import { WebSocketServer, type ServerSocket } from 'svelte-appkit/server';
+import { MAX_CLIP_CHARS } from '../core/clipboard.ts';
 import {
 	BONJOUR_TYPE,
 	CLOSE_BAD_CODE,
@@ -13,7 +14,7 @@ import {
 	type MacMessage,
 	type Role
 } from '../core/protocol.ts';
-import { MAX_CLIP_CHARS } from '../core/clipboard.ts';
+import { SecureChannel, isKeyFrame, type Primitives } from '../core/secure.ts';
 
 export interface Agent {
 	name: string;
@@ -34,16 +35,19 @@ const HELLO_TIMEOUT_MS = 5000;
 export class Link {
 	private server: WebSocketServer;
 	private socket: ServerSocket | null = null;
+	private channel: SecureChannel | null = null;
 	agent: Agent | null = null;
 
 	constructor(
 		port: number,
+		private readonly crypto: Primitives,
 		private readonly code: () => string,
 		private readonly role: () => Role,
 		private readonly on: LinkEvents,
 		name: string
 	) {
-		this.server = new WebSocketServer({ port, maxPayload: 4 * MAX_CLIP_CHARS, bonjour: { type: BONJOUR_TYPE, name } });
+		// Clipboard text, UTF-8 then base64, plus JSON escaping: well under 8 characters per character.
+		this.server = new WebSocketServer({ port, maxPayload: 8 * MAX_CLIP_CHARS, bonjour: { type: BONJOUR_TYPE, name } });
 		this.server.on('listening', () => {
 			const a = this.server.address();
 			if (a) on.listening(a.port, a.addresses);
@@ -53,7 +57,12 @@ export class Link {
 	}
 
 	send(message: MacMessage) {
-		this.socket?.send(JSON.stringify(message));
+		if (this.socket && this.channel?.ready) this.socket.send(this.channel.seal(JSON.stringify(message)));
+	}
+
+	/** Disconnects the agent (e.g. after a new pairing code). */
+	drop(reason: string) {
+		this.socket?.close(CLOSE_BAD_CODE, reason);
 	}
 
 	private accept(socket: ServerSocket) {
@@ -61,15 +70,46 @@ export class Link {
 			socket.close(CLOSE_BUSY, 'another agent is connected');
 			return;
 		}
+		let channel: SecureChannel | null = null;
 		let hello = false;
 		const timer = setTimeout(() => {
 			if (!hello) socket.close(CLOSE_BAD_HELLO, 'no hello');
 		}, HELLO_TIMEOUT_MS);
 
 		socket.on('message', (data: string) => {
+			const frame = String(data);
+			// 1. The agent's ephemeral key, in clear; answer with ours.
+			if (!channel) {
+				let key: unknown;
+				try {
+					key = JSON.parse(frame);
+				} catch {
+					return socket.close(CLOSE_BAD_HELLO, 'bad handshake');
+				}
+				if (!isKeyFrame(key) || key.v !== PROTOCOL_VERSION) {
+					return socket.close(CLOSE_BAD_HELLO, `needs protocol ${PROTOCOL_VERSION} (update the agent)`);
+				}
+				try {
+					channel = new SecureChannel(this.crypto, 'mac', this.code());
+					socket.send(channel.keyFrame());
+					channel.start(key.key);
+				} catch {
+					return socket.close(CLOSE_BAD_HELLO, 'bad key');
+				}
+				return;
+			}
+			// 2. Everything else is encrypted.
+			const text = channel.open(frame);
+			if (text === null) {
+				if (!hello) {
+					this.on.error(`${socket.remoteAddress} doesn't have this pairing code`);
+					return socket.close(CLOSE_BAD_CODE, 'wrong pairing code');
+				}
+				return socket.close(CLOSE_BAD_HELLO, 'bad frame');
+			}
 			let msg: AgentMessage;
 			try {
-				msg = JSON.parse(String(data));
+				msg = JSON.parse(text);
 			} catch {
 				return socket.close(CLOSE_BAD_HELLO, 'bad message');
 			}
@@ -77,14 +117,11 @@ export class Link {
 				if (msg.t !== 'hello' || msg.v !== PROTOCOL_VERSION || !validDesktop(msg.desktop)) {
 					return socket.close(CLOSE_BAD_HELLO, 'bad hello');
 				}
-				if (msg.code !== this.code()) {
-					this.on.error(`${socket.remoteAddress} sent a wrong pairing code`);
-					return socket.close(CLOSE_BAD_CODE, 'wrong pairing code');
-				}
 				if (this.socket) return socket.close(CLOSE_BUSY, 'another agent is connected');
 				hello = true;
 				clearTimeout(timer);
 				this.socket = socket;
+				this.channel = channel;
 				this.agent = { name: String(msg.name).slice(0, 64), address: socket.remoteAddress, desktop: msg.desktop };
 				this.send({ t: 'welcome', name: 'Mac', ...this.role() });
 				this.on.agent(this.agent);
@@ -103,6 +140,7 @@ export class Link {
 			clearTimeout(timer);
 			if (this.socket !== socket) return;
 			this.socket = null;
+			this.channel = null;
 			this.agent = null;
 			this.on.agent(null);
 		});
@@ -112,9 +150,4 @@ export class Link {
 function validDesktop(d: unknown): d is Desktop {
 	const x = d as Desktop;
 	return !!x && Number.isFinite(x.width) && Number.isFinite(x.height) && x.width >= 100 && x.height >= 100 && x.width < 100000 && x.height < 100000;
-}
-
-/** A new 6-digit pairing code. */
-export function newCode(): string {
-	return String(Math.floor(Math.random() * 1_000_000)).padStart(6, '0');
 }
