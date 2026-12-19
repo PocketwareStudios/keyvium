@@ -6,10 +6,11 @@
 import { OPPOSITE, moveWithin, pointOnEdge } from '../../src/core/pointer.ts';
 import type { AgentInput } from '../../src/core/protocol.ts';
 import type { Edge, Point, Rect } from '../../src/core/screens.ts';
+import { PointerAccel } from './accel.ts';
 
 /** Lines from mnm-capture, parsed. */
 export type Captured =
-	| { kind: 'move'; dx: number; dy: number }
+	| { kind: 'move'; dx: number; dy: number; t?: number } // t: event time in ms
 	| { kind: 'wheel'; dy: number; dx: number }
 	| { kind: 'button'; button: number; down: boolean; grabbed: boolean }
 	| { kind: 'key'; code: number; value: 0 | 1 | 2; grabbed: boolean };
@@ -32,17 +33,6 @@ export interface AuthorityResult {
 	released?: boolean;
 }
 
-export interface Acceleration {
-	/** Pixels per mouse count at slow speed. */
-	base: number;
-	/** Extra gain per count of speed (counts per report). */
-	gain: number;
-	/** Highest factor. */
-	max: number;
-}
-
-// Close to GNOME's default feel for a plain 800–1000 dpi mouse at 1× logical pixels.
-export const DEFAULT_ACCEL: Acceleration = { base: 0.9, gain: 0.07, max: 3 };
 
 const KEY_ESC = 1;
 const CTRL = [29, 97];
@@ -54,7 +44,8 @@ export class Authority {
 	monitors: Rect[] = [];
 	/** Where the Mac is, seen from here. */
 	macSide: Edge = 'left';
-	accel: Acceleration = DEFAULT_ACCEL;
+	/** libinput-like acceleration, following GNOME's mouse settings (accel.ts). */
+	readonly accel = new PointerAccel();
 
 	where: 'local' | 'mac' = 'local';
 	pos: Point = { x: 0, y: 0 };
@@ -120,7 +111,7 @@ export class Authority {
 	private local(e: Captured, r: AuthorityResult) {
 		switch (e.kind) {
 			case 'move': {
-				const [dx, dy] = this.accelerate(e.dx, e.dy);
+				const [dx, dy] = this.accel.apply(e.dx, e.dy, e.t);
 				const moved = moveWithin(this.monitors, this.pos, dx, dy);
 				this.pos = moved.point;
 				if (moved.pushed === this.macSide && !this.buttons.size) {
@@ -153,7 +144,7 @@ export class Authority {
 	private mac(e: Captured, r: AuthorityResult) {
 		switch (e.kind) {
 			case 'move': {
-				const [dx, dy] = this.accelerate(e.dx, e.dy);
+				const [dx, dy] = this.accel.apply(e.dx, e.dy, e.t);
 				r.toMac.push(['r', Math.round(dx * 100) / 100, Math.round(dy * 100) / 100]);
 				return;
 			}
@@ -204,12 +195,6 @@ export class Authority {
 		this.grabPending = false;
 		this.keyboardGrabbed = true;
 		r.grabKeyboard = true;
-	}
-
-	private accelerate(dx: number, dy: number): [number, number] {
-		const speed = Math.hypot(dx, dy);
-		const f = Math.min(this.accel.max, this.accel.base * (1 + this.accel.gain * speed));
-		return [dx * f, dy * f];
 	}
 
 	private bounds(): Rect {

@@ -25,7 +25,7 @@ export class Capture {
 			const n = rest.map(Number);
 			switch (kind) {
 				case 'm':
-					return on.input({ kind: 'move', dx: n[0], dy: n[1] });
+					return on.input({ kind: 'move', dx: n[0], dy: n[1], t: Number.isFinite(n[2]) ? n[2] : undefined });
 				case 'w':
 					return on.input({ kind: 'wheel', dy: n[0], dx: n[1] });
 				case 'b':

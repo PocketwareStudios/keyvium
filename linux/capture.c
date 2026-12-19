@@ -143,7 +143,9 @@ static void read_device(int i) {
 					printf("k %d %d %d\n", e->code, e->value, d->grabbed);
 				}
 			} else if (e->type == EV_SYN && e->code == SYN_REPORT) {
-				if (d->dx || d->dy) printf("m %d %d\n", d->dx, d->dy);
+				// Event time in ms, for the agent's pointer acceleration (velocity).
+				if (d->dx || d->dy)
+					printf("m %d %d %.3f\n", d->dx, d->dy, e->input_event_sec * 1000.0 + e->input_event_usec / 1000.0);
 				int wy = d->hires ? d->hires_wheel : d->wheel * 120;
 				int wx = d->hires ? d->hires_hwheel : d->hwheel * 120;
 				if (wy || wx) printf("w %d %d\n", wy, wx);

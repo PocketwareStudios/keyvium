@@ -27,6 +27,7 @@ import { Authority, type AuthorityResult, type Captured } from './authority.ts';
 import { ClipSync } from '../../src/core/clipboard.ts';
 import { Capture } from './capture.ts';
 import { Clipboard } from './clipboard.ts';
+import { followGnomeMouse, mouseDpi } from './gnome-mouse.ts';
 import { boundingDesktop, queryMonitors, type LogicalMonitor } from './display.ts';
 import { Uinput, findHelper, type Button } from './uinput.ts';
 
@@ -143,6 +144,11 @@ function receiveClip(text: string) {
 
 const authority = new Authority();
 authority.monitors = monitors;
+void followGnomeMouse((s) => {
+	Object.assign(authority.accel.settings, s);
+	const { speed, profile, dpi } = authority.accel.settings;
+	console.log(`pointer: GNOME speed ${speed.toFixed(2)}, ${profile}, ${dpi} dpi`);
+});
 let capture: Capture | null = null;
 let role: Role = 'mac';
 let toMac: AgentInput[] = [];
@@ -206,7 +212,16 @@ function setRole({ authority: next, side, clip: share }: Settings) {
 				input: onCaptured,
 				device: (added, line) => {
 					console.log(`${added ? '+' : '-'} ${line}`);
-					if (added && /^(mouse|both) /.test(line)) mice++;
+					if (added && /^(mouse|both) /.test(line)) {
+						mice++;
+						const node = line.split(' ')[1];
+						void mouseDpi(node).then((dpi) => {
+							if (dpi && dpi !== authority.accel.settings.dpi) {
+								authority.accel.settings.dpi = dpi;
+								console.log(`pointer: ${node} is ${dpi} dpi`);
+							}
+						});
+					}
 				},
 				watchdog: () => {
 					console.error('mnm-capture released the grabs (no heartbeat): taking them again');

@@ -88,7 +88,8 @@ to undo it.
 
 GNOME on Wayland doesn't let a program know where its pointer is, so the agent grabs the real mouse
 for as long as it is authoritative and moves GNOME's pointer itself (through the virtual tablet,
-with its own acceleration, `DEFAULT_ACCEL` in `agent/src/authority.ts`). When the pointer is pushed off the
+applying libinput's acceleration itself, `agent/src/accel.ts`, with GNOME's Mouse speed and
+acceleration profile, followed live, and the mouse's DPI from udev). When the pointer is pushed off the
 edge facing the Mac, the keyboard is grabbed too and everything goes to the Mac, where
 `Injector.swift` posts it; pushing back over the same edge on the Mac returns. Safety: closing the
 connection, the agent stopping (its helpers' grabs end with it), `mnm-capture`'s 2 s watchdog, and

@@ -6,7 +6,7 @@ function setup() {
 	const a = new Authority();
 	a.monitors = [{ x: 0, y: 0, width: 1920, height: 1080 }];
 	a.macSide = 'left';
-	a.accel = { base: 1, gain: 0, max: 1 }; // no acceleration: exact numbers
+	a.accel.settings = { speed: 0, profile: 'flat', dpi: 1000 }; // no acceleration: exact numbers
 	return a;
 }
 
