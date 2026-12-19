@@ -160,7 +160,7 @@
 			if (i.kind === 'move') native.inject('move', i.x, i.y);
 			else if (i.kind === 'button') native.inject('button', i.button, i.down ? 1 : 0);
 			else if (i.kind === 'scroll') native.inject('scroll', i.dy, i.dx);
-			else native.inject('key', i.code, i.down ? 1 : 0);
+			else native.inject('key', i.code, i.held ? 2 : i.down ? 1 : 0);
 		}
 	}
 

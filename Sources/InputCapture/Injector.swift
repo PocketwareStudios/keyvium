@@ -15,6 +15,12 @@ public final class Injector {
 	private var modifiers = Set<Int>()
 	private var capsLock = false
 	private var lastClick: (button: Int, time: TimeInterval, at: CGPoint, count: Int)?
+	/// The held key this Mac repeats, as a real keyboard would (posted events don't repeat by themselves).
+	private var repeating: (code: Int, timer: Timer)?
+	/// Last sign from the other computer that the key is still down: its own repeats.
+	private var heldAt: TimeInterval = 0
+	/// No sign for this long: the key-up was lost; stop repeating.
+	private static let heldTimeout: TimeInterval = 1.0
 
 	public init() {}
 
@@ -55,8 +61,15 @@ public final class Injector {
 		post(event)
 	}
 
-	/// macOS virtual key code. Modifier keys (⌘ ⇧ ⌥ ⌃, caps lock) become flagsChanged events.
-	public func key(_ code: Int, down: Bool) {
+	/// macOS virtual key code; state 0 up, 1 down, 2 still held (the other computer's own repeat).
+	/// Modifier keys (⌘ ⇧ ⌥ ⌃, caps lock) become flagsChanged events. A held key repeats here at the
+	/// rate set in System Settings › Keyboard, while state-2 calls keep coming.
+	public func key(_ code: Int, state: Int) {
+		if state == 2 {
+			if repeating?.code == code { heldAt = ProcessInfo.processInfo.systemUptime }
+			return
+		}
+		let down = state != 0
 		if Self.modifierFlag(code) != nil || code == 0x39 {
 			if code == 0x39 {
 				if down { capsLock.toggle() } else { return }
@@ -67,8 +80,37 @@ public final class Injector {
 			post(event)
 			return
 		}
+		if down { startRepeat(code) } else if repeating?.code == code { stopRepeat() }
 		guard let event = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(code), keyDown: down) else { return }
 		event.flags = flags()
+		post(event)
+	}
+
+	/// Like a Mac keyboard: only the last key pressed repeats, after the initial delay.
+	private func startRepeat(_ code: Int) {
+		stopRepeat()
+		heldAt = ProcessInfo.processInfo.systemUptime
+		let timer = Timer(timeInterval: NSEvent.keyRepeatInterval, repeats: true) { [weak self] _ in self?.repeatTick(code) }
+		timer.fireDate = Date(timeIntervalSinceNow: NSEvent.keyRepeatDelay)
+		RunLoop.main.add(timer, forMode: .common)
+		repeating = (code, timer)
+	}
+
+	private func stopRepeat() {
+		repeating?.timer.invalidate()
+		repeating = nil
+	}
+
+	private func repeatTick(_ code: Int) {
+		guard repeating?.code == code else { return }
+		// The other side repeats only after its own delay (250 ms on Linux): allow for that, then stop.
+		if ProcessInfo.processInfo.systemUptime - heldAt > max(Self.heldTimeout, NSEvent.keyRepeatDelay + 0.5) {
+			stopRepeat()
+			return
+		}
+		guard let event = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(code), keyDown: true) else { return }
+		event.flags = flags()
+		event.setIntegerValueField(.keyboardEventAutorepeat, value: 1)
 		post(event)
 	}
 

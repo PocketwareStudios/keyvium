@@ -89,14 +89,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 		// setStatus(text): the first line of the menu bar menu, e.g. "Pointer on ubuntu-imac".
 		let statusLine = self.statusLine
 		let setStatus: @convention(block) (String) -> Void = { text in statusLine.title = text }
-		// inject(kind, a, b): "move" x y · "button" n down(0/1) · "scroll" dy dx · "key" code down(0/1)
+		// inject(kind, a, b): "move" x y · "button" n down(0/1) · "scroll" dy dx · "key" code state(0 up, 1 down, 2 held)
 		let injector = self.injector
 		let inject: @convention(block) (String, Double, Double) -> Void = { kind, a, b in
 			switch kind {
 			case "move": injector.move(to: CGPoint(x: a, y: b))
 			case "button": injector.button(Int(a), down: b != 0)
 			case "scroll": injector.scroll(dy: a, dx: b)
-			case "key": injector.key(Int(a), down: b != 0)
+			case "key": injector.key(Int(a), state: Int(b))
 			default: break
 			}
 		}

@@ -162,7 +162,11 @@ export class Authority {
 					if (this.grabPending && !this.localKeys.size) this.grabKeyboardNow(r);
 					return;
 				}
-				if (e.value === 2) return; // the Mac repeats held keys itself
+				// Repeats (2) go too: the Mac repeats at its own rate while they keep coming.
+				if (e.value === 2) {
+					if (this.macKeys.has(e.code)) r.toMac.push(['k', e.code, 2]);
+					return;
+				}
 				if (e.value === 1) this.macKeys.add(e.code);
 				else this.macKeys.delete(e.code);
 				if (e.value === 1 && e.code === KEY_ESC && this.hotkeyHeld()) {

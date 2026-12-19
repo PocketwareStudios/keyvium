@@ -10,7 +10,7 @@ export type Injection =
 	| { kind: 'move'; x: number; y: number }
 	| { kind: 'button'; button: number; down: boolean }
 	| { kind: 'scroll'; dy: number; dx: number } // 1/120 notches, positive = up / right
-	| { kind: 'key'; code: number; down: boolean }; // macOS key code
+	| { kind: 'key'; code: number; down: boolean; held?: boolean }; // macOS key code; held: still down (keeps the Mac's repeat going)
 
 export interface ReceiveResult {
 	inject: Injection[];
@@ -71,6 +71,10 @@ export class Receiver {
 				case 'k': {
 					const code = evdevToMac(ev[1], this.cmdAsCtrl);
 					if (code === undefined) break;
+					if (ev[2] === 2) {
+						if (this.keys.has(code)) inject.push({ kind: 'key', code, down: true, held: true });
+						break;
+					}
 					const down = ev[2] === 1;
 					if (down) {
 						if (this.keys.has(code)) break;

@@ -63,3 +63,20 @@ test('no return during a drag; other edges just stop the pointer', () => {
 	assert.equal(r.handle([['r', 0, -5000]]).back, undefined);
 	assert.equal(r.pos.y, 0);
 });
+
+test('a held key: still-held signals pass only while it is down', () => {
+	const r = setup();
+	r.cross(0.5);
+	const out = r.handle([
+		['k', 30, 2], // never pressed here: dropped
+		['k', 30, 1],
+		['k', 30, 2],
+		['k', 30, 0],
+		['k', 30, 2]
+	]);
+	assert.deepEqual(out.inject, [
+		{ kind: 'key', code: 0x00, down: true },
+		{ kind: 'key', code: 0x00, down: true, held: true },
+		{ kind: 'key', code: 0x00, down: false }
+	]);
+});

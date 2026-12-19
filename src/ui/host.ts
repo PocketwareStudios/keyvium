@@ -15,7 +15,8 @@ interface NativeInput {
 	setRemote(on: boolean, x: number, y: number): void;
 	/** Call at least every 2 s while remote, or the host gives input back to the Mac. */
 	heartbeat(): void;
-	/** Posts an event on this Mac: "move" x y · "button" n down · "scroll" dy dx · "key" macCode down. */
+	/** Posts an event on this Mac: "move" x y · "button" n down · "scroll" dy dx · "key" macCode state
+	 *  (0 up, 1 down, 2 still held: keeps the repeat of a held key going). */
 	inject(kind: 'move' | 'button' | 'scroll' | 'key', a: number, b: number): void;
 	/** The status line at the top of the menu bar menu. */
 	setStatus(text: string): void;

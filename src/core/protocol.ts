@@ -22,7 +22,9 @@ export type AgentInput =
 	| ['r', number, number] // move by dx, dy (agent pixels, acceleration applied)
 	| ['b', number, 0 | 1]
 	| ['w', number, number] // wheel dy, dx in 1/120 notches; positive = up / right
-	| ['k', number, 0 | 1];
+	// evdev key; up / down / still held (Linux's repeat: the Mac repeats at its own rate while these
+	// keep coming, and stops if they don't)
+	| ['k', number, 0 | 1 | 2];
 
 /** Which machine owns the real mouse and keyboard. */
 export type Authority = 'mac' | 'agent';

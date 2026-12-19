@@ -30,9 +30,10 @@ test('pushing off the edge facing the Mac crosses and grabs the keyboard', () =>
 		{ kind: 'button', button: 0, down: true, grabbed: true },
 		{ kind: 'key', code: 30, value: 1, grabbed: true },
 		{ kind: 'key', code: 30, value: 2, grabbed: true },
+		{ kind: 'key', code: 31, value: 2, grabbed: true }, // repeat of a key not sent: dropped
 		{ kind: 'wheel', dy: -120, dx: 0 }
 	]);
-	assert.deepEqual(m.toMac, [['r', 3, -4], ['b', 0, 1], ['k', 30, 1], ['w', -120, 0]]);
+	assert.deepEqual(m.toMac, [['r', 3, -4], ['b', 0, 1], ['k', 30, 1], ['k', 30, 2], ['w', -120, 0]]);
 	assert.deepEqual(m.local, []);
 });
 
