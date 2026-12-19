@@ -110,7 +110,9 @@ public final class Injector {
 		}
 		guard let event = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(code), keyDown: true) else { return }
 		event.flags = flags()
-		event.setIntegerValueField(.keyboardEventAutorepeat, value: 1)
+		// Not marked as a repeat: with press-and-hold on (macOS's default), a marked repeat of a letter
+		// opens the accent menu, which then ignores the keys that follow from the other computer. Plain
+		// key-downs make held letters repeat, as they do on the Linux keyboard being typed on.
 		post(event)
 	}
 
