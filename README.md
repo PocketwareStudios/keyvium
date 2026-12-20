@@ -15,6 +15,14 @@ the pointer off the edge of one screen and it comes out on the other, with the k
 > ([Claude Code](https://claude.com/claude-code)), steered and tested by a human. It reads keyboards and
 > has its own encrypted link, and no independent security review: read it with that in mind.
 
+<p>
+  <img src="docs/mac.png" alt="Keyvium's window on the Mac, with the map of the screens" height="560">
+  &nbsp;
+  <img src="docs/ubuntu.png" alt="Keyvium's window on Ubuntu, with the same map" height="560">
+</p>
+
+<sub>The same two computers, seen from the Mac and from Ubuntu. The names are made up.</sub>
+
 - **Either computer can share its mouse and keyboard.** Pick which one in the window.
 - **A map of your screens.** Drag the other computer to where it really is; every monitor counts.
 - **The clipboard follows the pointer.** Copy text on one, paste on the other.
