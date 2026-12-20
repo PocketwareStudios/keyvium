@@ -12,6 +12,6 @@ DEST=.local/share/mister-net-mouse
 ssh "$HOST" "mkdir -p $DEST"
 rsync -a --delete build/agent/ "$HOST:$DEST/agent/"
 rsync -a --delete linux/ "$HOST:$DEST/linux/"
-ssh "$HOST" "cd $DEST && linux/build.sh"
+ssh "$HOST" "cd $DEST && linux/build.sh && linux/install-ui.sh"
 echo "Deployed to $HOST:~/$DEST"
 echo "  spike:  ssh $HOST '~/$DEST/linux/node.sh agent/agent/src/spike.js --verify'"

@@ -42,7 +42,9 @@ export type AgentMessage =
 	| { t: 'cross'; at: number } // the pointer goes over to the Mac, entering at `at` (0..1) along the edge
 	| { t: 'input'; ev: AgentInput[] }
 	| { t: 'released' } // the agent took the pointer back by itself (hotkey, watchdog)
-	| { t: 'clip'; text: string }; // this machine's clipboard, sent as control leaves it
+	| { t: 'clip'; text: string } // this machine's clipboard, sent as control leaves it
+	| ({ t: 'set' } & Partial<Role>) // changed in the Ubuntu window; the Mac keeps the settings and answers with `role`
+	| { t: 'ping' }; // every PING_MS; the Mac answers with a ping
 
 export type MacMessage =
 	| ({ t: 'welcome'; name: string } & Role)
@@ -60,7 +62,26 @@ export interface Role {
 	side: Edge;
 	/** Share the clipboard; when false neither side sends it. Absent from older apps: false. */
 	clip?: boolean;
+	/** ⌘ types Ctrl on Ubuntu, and its Ctrl types ⌘ on the Mac. */
+	cmdAsCtrl?: boolean;
 }
+
+/** The valid settings in a `set` message; anything else is left out. */
+export function settingsIn(x: Record<string, unknown>): Partial<Role> {
+	const r: Partial<Role> = {};
+	if (x.authority === 'mac' || x.authority === 'agent') r.authority = x.authority;
+	if (x.side === 'left' || x.side === 'right' || x.side === 'top' || x.side === 'bottom') r.side = x.side;
+	if (typeof x.clip === 'boolean') r.clip = x.clip;
+	if (typeof x.cmdAsCtrl === 'boolean') r.cmdAsCtrl = x.cmdAsCtrl;
+	return r;
+}
+
+// A network drop or a sleeping machine can end a connection without either side hearing about it.
+// So the agent pings, the Mac answers, and each side drops a peer it hasn't heard from.
+export const PING_MS = 1000;
+/** The agent gives up sooner: it may be holding the real mouse and keyboard for the Mac. */
+export const AGENT_SILENCE_MS = 5000;
+export const MAC_SILENCE_MS = 8000;
 
 /** WebSocket close codes the Mac uses. */
 export const CLOSE_BAD_CODE = 4001;

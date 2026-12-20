@@ -2,7 +2,7 @@
 	import { ClipSync } from '../core/clipboard.ts';
 	import { buttonName, modifierText, type InputEvent } from '../core/events.ts';
 	import { keyName } from '../core/keys.ts';
-	import { DEFAULT_PORT, type AgentMessage, type Authority, type MacMessage } from '../core/protocol.ts';
+	import { DEFAULT_PORT, settingsIn, type AgentMessage, type Authority, type MacMessage } from '../core/protocol.ts';
 	import { Receiver, type Injection } from '../core/receiver.ts';
 	import { outerEdgeAt, screenAt, type Edge, type Screen } from '../core/screens.ts';
 	import { DEFAULT_CONFIG, Switcher, type SwitchResult } from '../core/switcher.ts';
@@ -33,7 +33,7 @@
 	});
 	// Role changes: tell the agent; the side that stops being authoritative lets go of everything.
 	$effect(() => {
-		const role = { authority, side, clip: shareClip };
+		const role = { authority, side, clip: shareClip, cmdAsCtrl };
 		if (role.authority === 'agent' && switcher.where === 'remote') {
 			apply(switcher.forceLocal());
 			native.setRemote(false, NaN, NaN);
@@ -66,7 +66,7 @@
 
 	const crypto = primitives();
 	if (!crypto) throw new Error('Mister Net Mouse needs its macOS host (CryptoKit) for the encrypted link');
-	const link = new Link(DEFAULT_PORT, crypto, () => code, () => ({ authority, side, clip: shareClip }), {
+	const link = new Link(DEFAULT_PORT, crypto, () => code, () => ({ authority, side, clip: shareClip, cmdAsCtrl }), {
 		listening: (port, addresses) => (listening = `port ${port} on ${addresses.join(', ') || 'no network'}`),
 		message: (m) => fromAgent(m),
 		agent: (a) => {
@@ -137,6 +137,15 @@
 	/** Input from the agent, when it is authoritative. */
 	function fromAgent(m: AgentMessage) {
 		if (m.t === 'clip') return receiveClip(m.text);
+		if (m.t === 'set') {
+			// Changed in the Ubuntu window. The effects above save it and answer with the new role.
+			const s = settingsIn(m);
+			authority = s.authority ?? authority;
+			side = s.side ?? side;
+			shareClip = s.clip ?? shareClip;
+			cmdAsCtrl = s.cmdAsCtrl ?? cmdAsCtrl;
+			return;
+		}
 		if (authority !== 'agent') return;
 		switch (m.t) {
 			case 'cross':

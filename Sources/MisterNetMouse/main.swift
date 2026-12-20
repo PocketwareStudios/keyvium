@@ -17,6 +17,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 	private let tap = InputTap()
 	private let injector = Injector()
 
+	/// Keeps App Nap from slowing the hidden app down: the agent drops a Mac that answers late.
+	/// The Mac may still sleep.
+	private let awake = ProcessInfo.processInfo.beginActivity(
+		options: .userInitiatedAllowingIdleSystemSleep, reason: "Sharing the mouse and keyboard")
+
 	func applicationDidFinishLaunching(_ notification: Notification) {
 		window = NSWindow(
 			contentRect: NSRect(x: 0, y: 0, width: 480, height: 640),

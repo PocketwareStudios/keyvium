@@ -72,6 +72,21 @@ linux/node.sh agent/agent/src/main.js --server ws://<mac>.local:24801 --code <pa
 `--server` and `--code` are saved to `~/.config/mister-net-mouse/agent.json` (mode 600); later runs
 need no flags. **Copy code** in the Mac app puts the code on the clipboard.
 
+### The window on Ubuntu
+
+**Mister Net Mouse** in the app grid (`linux/ui/main.js`, put there by `linux/install-ui.sh`, which
+`agent/deploy.sh` runs): connection state, who shares the mouse and keyboard, where the Mac is,
+clipboard, ⌘/Ctrl, the Mac's address and pairing code, recent activity. GTK 4 + libadwaita in GJS,
+all part of Ubuntu Desktop. The agent does the work and runs without it; the window talks to it
+through `$XDG_RUNTIME_DIR/mister-net-mouse.sock` (`agent/src/control.ts`). The Mac app keeps the
+settings, so they can only be changed while it is connected.
+
+### Lost connections
+
+The agent pings every second and the Mac answers. The agent drops a Mac silent for 5 s (giving the
+real mouse and keyboard back to GNOME), the Mac an agent silent for 8 s. An agent with the code also
+replaces its own earlier connection, so a connection that died unnoticed can't lock it out.
+
 ### Encryption
 
 The pairing code (25 characters, about 125 bits, from the system's secure random generator) is the
@@ -165,6 +180,9 @@ the agent uses `xclip` through Xwayland (no focus needed from a background servi
   (`svelte-appkit/discovery`; Avahi on Ubuntu).
 
 ## Decisions
+
+- 2026-12-20: **The Ubuntu window is GTK in GJS**, apart from the Svelte UI: svelte-appkit has no Linux
+  backend, and this one needs nothing installed or compiled on Ubuntu.
 
 - 2026-12-19: **Encryption with a long pre-shared pairing code** (Noise NNpsk0-like, no library)
   rather than TLS: no certificates to make or pin, and the same TypeScript protocol code on both

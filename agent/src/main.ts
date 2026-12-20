@@ -7,14 +7,19 @@
 //   node agent/agent/src/main.js --server ws://MacBook.local:24801 --code <code from the Mac app>
 //
 // --server and --code are saved to ~/.config/mister-net-mouse/agent.json, so later runs (and the
-// systemd user service) need no flags. Reconnects every 2 s while the Mac is away.
+// systemd user service) need no flags. Reconnects every 2 s while the Mac is away. The window
+// (linux/ui/main.js) shows the state and changes the settings through a local socket (control.ts),
+// and can set the Mac's address and the code too: without them the agent waits.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir, hostname } from 'node:os';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { OPPOSITE } from '../../src/core/pointer.ts';
 import {
+	AGENT_SILENCE_MS,
+	PING_MS,
 	PROTOCOL_VERSION,
+	settingsIn,
 	type AgentInput,
 	type AgentMessage,
 	type Authority as Role,
@@ -28,6 +33,7 @@ import { Authority, type AuthorityResult, type Captured } from './authority.ts';
 import { ClipSync } from '../../src/core/clipboard.ts';
 import { Capture } from './capture.ts';
 import { Clipboard } from './clipboard.ts';
+import { ControlServer, controlPath, serverAddress, type AgentState } from './control.ts';
 import { followGnomeMouse, mouseDpi } from './gnome-mouse.ts';
 import { nodeCrypto } from './node-crypto.ts';
 import { boundingDesktop, queryMonitors, type LogicalMonitor } from './display.ts';
@@ -56,18 +62,50 @@ function loadConfig(): Config {
 
 const { values: flags } = parseArgs({ options: { server: { type: 'string' }, code: { type: 'string' } } });
 const config = { ...loadConfig(), ...Object.fromEntries(Object.entries(flags).filter(([, v]) => v !== undefined)) } as Config;
-if (flags.server || flags.code) {
+function saveConfig() {
 	mkdirSync(configDir, { recursive: true });
 	writeFileSync(configFile, JSON.stringify(config, null, '\t') + '\n', { mode: 0o600 });
 }
-if (!config.server || !config.code) {
-	console.error('Usage: main.js --server ws://<mac>.local:24801 --code <pairing code shown in the Mac app>');
-	process.exit(2);
+if (flags.server || flags.code) saveConfig();
+
+// ---- The window's view of the agent ----
+
+const state: AgentState = {
+	server: config.server ?? '',
+	paired: strongCode(config.code ?? ''),
+	connected: false,
+	problem: '',
+	pointer: 'here',
+	settings: null,
+	desktop: null,
+	devices: [],
+	log: []
+};
+const control = new ControlServer(controlPath(), () => state, {
+	set: (patch) => send({ t: 'set', ...settingsIn(patch) }),
+	connect: (server, code) => {
+		if (server) config.server = serverAddress(server);
+		if (code) config.code = code;
+		saveConfig();
+		state.server = config.server ?? '';
+		state.paired = strongCode(config.code ?? '');
+		reconnect();
+	}
+});
+
+/** To the journal and the window. */
+function say(text: string, bad = false) {
+	if (bad) console.error(text);
+	else console.log(text);
+	state.log = [{ at: Date.now(), text }, ...state.log].slice(0, 40);
+	control.changed();
 }
-const { server, code } = config as Required<Config>;
-if (!strongCode(code)) {
-	console.error('This pairing code is from before encryption: copy the new one from the Mac app (Copy code) and run once with --code <code>.');
-	process.exit(2);
+
+/** Why there is no connection; said once, not at every retry. */
+function problem(text: string) {
+	if (text && text !== state.problem) say(text, true);
+	state.problem = text;
+	control.changed();
 }
 
 const helper = findHelper();
@@ -87,6 +125,7 @@ console.log('virtual devices:', ui.nodes);
 let monitors: LogicalMonitor[] = (await queryMonitors()) ?? FALLBACK_MONITORS;
 let desktop: Desktop = boundingDesktop(monitors)!;
 console.log(`desktop ${desktop.width}×${desktop.height}`);
+state.desktop = desktop;
 
 // ---- The Mac is authoritative: replay its input ----
 
@@ -191,6 +230,13 @@ function run(r: AuthorityResult) {
 		flush();
 		send({ t: 'released' });
 	}
+	pointerAt(authority.where === 'mac' ? 'mac' : 'here');
+}
+
+function pointerAt(where: AgentState['pointer']) {
+	if (state.pointer === where) return;
+	state.pointer = where;
+	control.changed();
 }
 
 function flush() {
@@ -200,7 +246,10 @@ function flush() {
 	toMac = [];
 }
 
-function setRole({ authority: next, side, clip: share }: Settings) {
+function setRole(settings: Settings) {
+	const { authority: next, side, clip: share, cmdAsCtrl } = settings;
+	state.settings = { authority: next, side, clip: share === true, cmdAsCtrl: cmdAsCtrl !== false };
+	control.changed();
 	shareClip = share === true;
 	authority.macSide = OPPOSITE[side];
 	if (next === role) return;
@@ -209,7 +258,7 @@ function setRole({ authority: next, side, clip: share }: Settings) {
 		if (!capture) {
 			const path = Capture.helperNextTo(helper!);
 			if (!path) {
-				console.error('build/mnm-capture is missing: run linux/build.sh');
+				say('build/mnm-capture is missing: run linux/build.sh', true);
 				role = 'mac';
 				return;
 			}
@@ -218,6 +267,11 @@ function setRole({ authority: next, side, clip: share }: Settings) {
 				input: onCaptured,
 				device: (added, line) => {
 					console.log(`${added ? '+' : '-'} ${line}`);
+					// "+ mouse /dev/input/event5 Name", "- /dev/input/event5"
+					const [kind, path, ...name] = line.split(' ');
+					state.devices = state.devices.filter((d) => d.node !== (added ? path : kind));
+					if (added) state.devices = [...state.devices, { node: path, kind, name: name.join(' ') }];
+					control.changed();
 					if (added && /^(mouse|both) /.test(line)) {
 						mice++;
 						const node = line.split(' ')[1];
@@ -238,15 +292,16 @@ function setRole({ authority: next, side, clip: share }: Settings) {
 				}
 			});
 			setTimeout(() => {
-				if (!mice) console.error('No mouse readable: run linux/setup-capture.sh once (sudo) to let the agent read and grab it.');
+				if (!mice) say('No mouse readable: run linux/setup-capture.sh once (sudo) to let the agent read and grab it.', true);
 			}, 1500);
 		}
-		console.log('this machine is authoritative: driving the pointer');
+		say('this machine is authoritative: driving the pointer');
 		capture.grabMice(true);
 		run({ local: authority.center(), toMac: [] });
 	} else {
-		console.log('the Mac is authoritative');
+		say('the Mac is authoritative');
 		stopAuthority();
+		pointerAt('mac');
 	}
 }
 
@@ -257,25 +312,82 @@ function stopAuthority() {
 		capture.grabMice(false);
 	}
 	for (const l of r.local) if (l.kind === 'moveTo') ui.moveTo(l.x, l.y);
+	pointerAt('here');
 }
 
 // ---- Connection ----
 
 let socket: WebSocket | null = null;
 let channel: SecureChannel | null = null;
+/** Ends the current attempt or connection. */
+let hangUp: ((reason: string) => void) | null = null;
+let retry: ReturnType<typeof setTimeout> | undefined;
+
+function reconnect() {
+	state.problem = '';
+	hangUp?.('settings changed');
+	connect();
+}
 
 function send(message: AgentMessage) {
 	if (socket?.readyState === WebSocket.OPEN && channel?.ready) socket.send(channel.seal(JSON.stringify(message)));
 }
 
 function connect() {
-	const ws = new WebSocket(server);
+	clearTimeout(retry);
+	const { server, code } = config;
+	if (!server || !code) return problem('Not set up yet: enter the Mac\'s address and its pairing code (or run main.js --server ws://<mac>.local:24801 --code <code>).');
+	if (!strongCode(code)) return problem('This is not a full pairing code: copy it from the Mac app (Copy code).');
+	let ws: WebSocket;
+	try {
+		ws = new WebSocket(server);
+	} catch {
+		return problem(`${server} is not a valid address`);
+	}
 	const secure = new SecureChannel(nodeCrypto, 'agent', code);
 	let welcomed = false;
+	let over = false;
+	let heardAt = performance.now();
+	const pulse = setInterval(() => {
+		// Longer before the welcome: the connection itself may take a while.
+		if (performance.now() - heardAt > (welcomed ? AGENT_SILENCE_MS : 3 * AGENT_SILENCE_MS)) return end(0, 'the Mac stopped answering');
+		if (welcomed) send({ t: 'ping' });
+	}, PING_MS);
+
+	/** Once per connection. Not left to the close event alone: a dead peer never answers a close. */
+	function end(closeCode: number, reason: string) {
+		if (over) return;
+		over = true;
+		clearInterval(pulse);
+		ws.close();
+		hangUp = null;
+		releaseAll();
+		if (socket === ws) {
+			socket = null;
+			channel = null;
+		}
+		// Without the Mac, GNOME gets the real mouse and keyboard back.
+		if (role === 'agent') {
+			role = 'mac';
+			stopAuthority();
+		}
+		state.connected = false;
+		pointerAt('here');
+		if (welcomed) say(`disconnected${reason ? `: ${reason}` : closeCode ? ` (${closeCode})` : ''}`);
+		else if (closeCode === 4001) problem('The Mac refused the pairing code: copy it again from the Mac app.');
+		else if (closeCode >= 4000) problem(`Refused by the Mac: ${reason}`);
+		else problem(`Can't reach the Mac at ${server}: is it awake, with Mister Net Mouse open?`);
+		control.changed();
+		// A wrong code won't get better by itself: try less often.
+		retry = setTimeout(connect, closeCode === 4001 ? 30_000 : RECONNECT_MS);
+	}
+	hangUp = (reason) => end(0, reason);
 	ws.addEventListener('open', () => {
 		ws.send(secure.keyFrame()); // then wait for the Mac's key
 	});
 	ws.addEventListener('message', (event) => {
+		if (over) return;
+		heardAt = performance.now();
 		const frame = String(event.data);
 		if (!secure.ready) {
 			let key: unknown;
@@ -307,16 +419,21 @@ function connect() {
 			case 'welcome':
 				welcomed = true;
 				clip.last = null; // the Mac may have restarted
-				console.log(`connected to ${server}`);
+				state.connected = true;
+				state.problem = '';
+				say(`connected to ${server}`);
 				setRole(msg);
+				if (msg.authority === 'mac') pointerAt('mac');
 				return;
 			case 'role':
+				if (msg.authority !== role) pointerAt(msg.authority === 'mac' ? 'mac' : 'here');
 				setRole(msg);
 				return;
 			case 'input':
 				for (const ev of msg.ev) apply(ev);
 				return;
 			case 'leave':
+				pointerAt('mac');
 				releaseAll();
 				void sendClip();
 				return;
@@ -327,26 +444,13 @@ function connect() {
 				if (role === 'agent' && authority.where === 'mac') run(authority.comeBack(msg.at));
 				return;
 			case 'enter':
+				pointerAt('here');
+				return;
 			case 'ping':
 				return;
 		}
 	});
-	ws.addEventListener('close', (event) => {
-		releaseAll();
-		if (socket === ws) {
-			socket = null;
-			channel = null;
-		}
-		// Without the Mac, GNOME gets the real mouse and keyboard back.
-		if (role === 'agent') {
-			role = 'mac';
-			stopAuthority();
-		}
-		if (welcomed) console.log(`disconnected (${event.code}${event.reason ? `: ${event.reason}` : ''})`);
-		else if (event.code >= 4000) console.error(`refused by the Mac (${event.code}: ${event.reason})`);
-		// A wrong code won't get better by itself: try less often.
-		setTimeout(connect, event.code === 4001 ? 30_000 : RECONNECT_MS);
-	});
+	ws.addEventListener('close', (event) => end(event.code, event.reason));
 	ws.addEventListener('error', () => {
 		// 'close' follows and reconnects; nothing to add here.
 	});
@@ -360,6 +464,8 @@ setInterval(async () => {
 	authority.monitors = m;
 	if (d.width !== desktop.width || d.height !== desktop.height) {
 		desktop = d;
+		state.desktop = d;
+		control.changed();
 		console.log(`desktop now ${d.width}×${d.height}`);
 		send({ t: 'desktop', desktop });
 	}
@@ -370,10 +476,11 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
 		// Never hang on the way out: the helpers' grabs end with this process anyway.
 		setTimeout(() => process.exit(0), 1000).unref();
 		releaseAll();
+		control.close();
 		capture?.close();
 		void ui.close().then(() => process.exit(0));
 	});
 }
 
-console.log(`connecting to ${server}`);
+control.listen();
 connect();

@@ -8,6 +8,7 @@ import {
 	CLOSE_BAD_CODE,
 	CLOSE_BAD_HELLO,
 	CLOSE_BUSY,
+	MAC_SILENCE_MS,
 	PROTOCOL_VERSION,
 	type AgentMessage,
 	type Desktop,
@@ -36,6 +37,7 @@ export class Link {
 	private server: WebSocketServer;
 	private socket: ServerSocket | null = null;
 	private channel: SecureChannel | null = null;
+	private heardAt = 0;
 	agent: Agent | null = null;
 
 	constructor(
@@ -54,6 +56,19 @@ export class Link {
 		});
 		this.server.on('error', (e: Error) => on.error(e.message));
 		this.server.on('connection', (socket: ServerSocket) => this.accept(socket));
+		setInterval(() => {
+			if (this.socket && Date.now() - this.heardAt > MAC_SILENCE_MS) this.forget();
+		}, 2000);
+	}
+
+	/** Lets go of a connection that is dead or replaced: its close may never come by itself. */
+	private forget() {
+		const old = this.socket;
+		this.socket = null;
+		this.channel = null;
+		this.agent = null;
+		this.on.agent(null);
+		old?.terminate();
 	}
 
 	send(message: MacMessage) {
@@ -66,10 +81,6 @@ export class Link {
 	}
 
 	private accept(socket: ServerSocket) {
-		if (this.socket) {
-			socket.close(CLOSE_BUSY, 'another agent is connected');
-			return;
-		}
 		let channel: SecureChannel | null = null;
 		let hello = false;
 		const timer = setTimeout(() => {
@@ -117,16 +128,25 @@ export class Link {
 				if (msg.t !== 'hello' || msg.v !== PROTOCOL_VERSION || !validDesktop(msg.desktop)) {
 					return socket.close(CLOSE_BAD_HELLO, 'bad hello');
 				}
-				if (this.socket) return socket.close(CLOSE_BUSY, 'another agent is connected');
+				const name = String(msg.name).slice(0, 64);
+				if (this.socket) {
+					// The same machine, with the code: it lost the old connection, whatever we believe.
+					if (this.agent?.name !== name) return socket.close(CLOSE_BUSY, 'another agent is connected');
+					this.forget();
+				}
 				hello = true;
+				this.heardAt = Date.now();
 				clearTimeout(timer);
 				this.socket = socket;
 				this.channel = channel;
-				this.agent = { name: String(msg.name).slice(0, 64), address: socket.remoteAddress, desktop: msg.desktop };
+				this.agent = { name, address: socket.remoteAddress, desktop: msg.desktop };
 				this.send({ t: 'welcome', name: 'Mac', ...this.role() });
 				this.on.agent(this.agent);
 				return;
 			}
+			if (this.socket !== socket) return;
+			this.heardAt = Date.now();
+			if (msg.t === 'ping') return this.send({ t: 'ping' });
 			if (msg.t === 'desktop') {
 				if (validDesktop(msg.desktop) && this.agent) {
 					this.agent = { ...this.agent, desktop: msg.desktop };
