@@ -1,11 +1,11 @@
 // The agent as the authoritative machine. GNOME on Wayland doesn't tell anyone where its pointer is,
 // so the agent grabs the real mouse and drives the pointer itself (absolute positions through the
-// virtual tablet): it always knows where it is, and sees when it is pushed off the edge facing the Mac.
+// virtual tablet): it always knows where it is, and sees when it is pushed over an edge shared with the Mac.
 // Then the keyboard is grabbed too, and everything goes to the Mac until the Mac sends it back.
 // Pure logic: main.ts wires it to mnm-capture, mnm-uinput and the socket.
-import { OPPOSITE, moveWithin, pointOnEdge } from '../../src/core/pointer.ts';
+import { bounds, move, onScreen, shift } from '../../src/core/placement.ts';
 import type { AgentInput } from '../../src/core/protocol.ts';
-import type { Edge, Point, Rect } from '../../src/core/screens.ts';
+import type { Point, Rect } from '../../src/core/screens.ts';
 import { PointerAccel } from './accel.ts';
 
 /** Lines from mnm-capture, parsed. */
@@ -25,8 +25,8 @@ export type Local =
 export interface AuthorityResult {
 	local: Local[];
 	toMac: AgentInput[];
-	/** The pointer just went to the Mac, at this spot along the edge. */
-	cross?: number;
+	/** The pointer just went to the Mac, to this point of the shared space. */
+	cross?: Point;
 	/** Grab (true) or release (false) the keyboards now. */
 	grabKeyboard?: boolean;
 	/** Back here by Ctrl+Alt+Super+Esc: tell the Mac. */
@@ -42,8 +42,9 @@ const SUPER = [125, 126];
 export class Authority {
 	/** GNOME's logical monitors. */
 	monitors: Rect[] = [];
-	/** Where the Mac is, seen from here. */
-	macSide: Edge = 'left';
+	/** The Mac's screens, and where this desktop is next to them, in the Mac's coordinates. */
+	macScreens: Rect[] = [];
+	place: Point = { x: 0, y: 0 };
 	/** libinput-like acceleration, following GNOME's mouse settings (accel.ts). */
 	readonly accel = new PointerAccel();
 
@@ -75,14 +76,10 @@ export class Authority {
 		return r;
 	}
 
-	/** The Mac sends the pointer back, at `at` along the edge facing it. */
-	comeBack(at: number): AuthorityResult {
-		const p = pointOnEdge(this.monitors, this.macSide, at);
-		const inward = OPPOSITE[this.macSide];
-		this.pos = {
-			x: p.x + (inward === 'right' ? 1 : inward === 'left' ? -1 : 0),
-			y: p.y + (inward === 'bottom' ? 1 : inward === 'top' ? -1 : 0)
-		};
+	/** The Mac sends the pointer back, to this point of the shared space. */
+	comeBack(at: Point): AuthorityResult {
+		const o = this.origin();
+		this.pos = onScreen(this.monitors, { x: at.x - o.x, y: at.y - o.y });
 		return this.backHere();
 	}
 
@@ -112,11 +109,12 @@ export class Authority {
 		switch (e.kind) {
 			case 'move': {
 				const [dx, dy] = this.accel.apply(e.dx, e.dy, e.t);
-				const moved = moveWithin(this.monitors, this.pos, dx, dy);
+				const o = this.origin();
+				const moved = move(this.monitors, shift(this.macScreens, { x: -o.x, y: -o.y }), this.pos, dx, dy);
 				this.pos = moved.point;
-				if (moved.pushed === this.macSide && !this.buttons.size) {
+				if (moved.cross && !this.buttons.size) {
 					this.where = 'mac';
-					r.cross = moved.at ?? 0.5;
+					r.cross = { x: moved.cross.x + o.x, y: moved.cross.y + o.y };
 					this.requestKeyboardGrab(r);
 					return;
 				}
@@ -202,15 +200,13 @@ export class Authority {
 	}
 
 	private bounds(): Rect {
-		const m = this.monitors.length ? this.monitors : [{ x: 0, y: 0, width: 1920, height: 1080 }];
-		const x = Math.min(...m.map((s) => s.x));
-		const y = Math.min(...m.map((s) => s.y));
-		return {
-			x,
-			y,
-			width: Math.max(...m.map((s) => s.x + s.width)) - x,
-			height: Math.max(...m.map((s) => s.y + s.height)) - y
-		};
+		return bounds(this.monitors.length ? this.monitors : [{ x: 0, y: 0, width: 1920, height: 1080 }]);
+	}
+
+	/** What to add to GNOME's coordinates to get the shared space. */
+	private origin(): Point {
+		const b = this.bounds();
+		return { x: this.place.x - b.x, y: this.place.y - b.y };
 	}
 
 	/** The virtual tablet spans the whole desktop's bounding box. */

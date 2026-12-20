@@ -81,6 +81,15 @@ all part of Ubuntu Desktop. The agent does the work and runs without it; the win
 through `$XDG_RUNTIME_DIR/mister-net-mouse.sock` (`agent/src/control.ts`). The Mac app keeps the
 settings, so they can only be changed while it is connected.
 
+### Placing the screens
+
+Both windows have a map: drag the other computer to where it really is. It snaps so that the two
+desktops always touch, and lines up with edges and centres when close. The pointer goes over only where
+they touch (the blue edge) and comes out at the same spot on the other side; the rest of each edge stops
+it. Every screen of both computers counts, at its logical size. `src/core/placement.ts` has the rules,
+for the Mac, the agent and the Ubuntu window. The Mac keeps the place; when screens are plugged in or
+out, the nearest place that touches is used, and the dragged one again once it fits.
+
 ### Menu bar and top bar
 
 "Show in the menu bar" (Mac) and "Show in the top bar" (Ubuntu) are separate settings, on by default.
@@ -128,16 +137,16 @@ GNOME on Wayland doesn't let a program know where its pointer is, so the agent g
 for as long as it is authoritative and moves GNOME's pointer itself (through the virtual tablet,
 applying libinput's acceleration itself, `agent/src/accel.ts`, with GNOME's Mouse speed and
 acceleration profile, followed live, and the mouse's DPI from udev). When the pointer is pushed off the
-edge facing the Mac, the keyboard is grabbed too and everything goes to the Mac, where
+edge shared with the Mac, the keyboard is grabbed too and everything goes to the Mac, where
 `Injector.swift` posts it; pushing back over the same edge on the Mac returns. Safety: closing the
 connection, the agent stopping (its helpers' grabs end with it), `mnm-capture`'s 2 s watchdog, and
 **Ctrl+Alt+Super+Esc** on the Ubuntu keyboard all give the mouse and keyboard back to Ubuntu.
 
 ## Using it
 
-Push the pointer off the Mac's edge that faces the Ubuntu screen (Right by default, set in the app).
+Push the pointer over the edge the two computers share (blue in the map, see Placing the screens).
 While the pointer is there, the Mac's own input is swallowed and its cursor stays frozen at the
-edge. Move back over the opposite edge to return. **⌃⌥⌘Esc** always brings input back to the Mac,
+edge. Move back over the same edge to return. **⌃⌥⌘Esc** always brings input back to the Mac,
 and so does losing the connection, or the app not answering for 2 s (watchdog in the event tap).
 ⌘ types Ctrl on Ubuntu by default (so ⌘C/⌘V work), and ⌃ types Super.
 
@@ -241,7 +250,7 @@ the agent uses `xclip` through Xwayland (no focus needed from a background servi
    2026-12-15**: the agent connects from ubuntu-imac with the pairing code and reads its desktop
    (1920×1080 logical); crossing over by hand still to be tried. Positions are absolute (the
    tablet device), so edges are exact and GNOME's acceleration doesn't apply.
-4. Screen placement UI and saved layout.
+4. Screen placement UI and saved layout. **Done 2026-12-20** (protocol v4, see Placing the screens).
 5. Pairing + encryption, then role switch (Ubuntu as authoritative). **Role switch built
    2026-12-15** (protocol v2); the agent runs as a systemd user service on ubuntu-imac.
    **Encryption done 2026-12-19** (protocol v3, see Encryption above): CryptoKit and node:crypto

@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { beside } from './placement.ts';
 import assert from 'node:assert/strict';
 import type { InputEvent } from './events.ts';
 import { Switcher, DEFAULT_CONFIG } from './switcher.ts';
@@ -6,9 +7,11 @@ import { Switcher, DEFAULT_CONFIG } from './switcher.ts';
 const mac = { id: 1, name: 'Built-in', main: true, x: 0, y: 0, width: 1470, height: 956 };
 
 function setup(side: 'left' | 'right' | 'top' | 'bottom' = 'right') {
-	const s = new Switcher({ ...DEFAULT_CONFIG, side });
+	const s = new Switcher(DEFAULT_CONFIG);
 	s.screens = [mac];
-	s.desktop = { width: 1920, height: 1080 };
+	const monitors = [{ x: 0, y: 0, width: 1920, height: 1080 }];
+	s.desktop = { width: 1920, height: 1080, monitors };
+	s.place = beside([mac], monitors, side); // centred: 62 higher when on the left or right
 	return s;
 }
 
@@ -22,15 +25,15 @@ test('stays local away from the edge, or with no agent', () => {
 	assert.equal(s.where, 'local');
 });
 
-test('pushing against the right edge enters on the remote left edge, same height', () => {
+test('pushing against the right edge enters on the remote left edge, lined up with the Mac', () => {
 	const s = setup();
 	const r = s.handle([move(1469, 478, 5, 0)]);
 	assert.equal(r.entered, true);
 	assert.equal(s.where, 'remote');
 	const [a] = r.input;
 	assert.equal(a[0], 'a');
-	assert.equal(a[1], 0);
-	assert.ok(Math.abs((a[2] as number) - 0.5) < 0.01);
+	assert.equal(a[1], 1 / 1919);
+	assert.equal(a[2], (478 + 62) / 1079);
 });
 
 test('touching the edge without pushing towards it does not cross', () => {
@@ -50,12 +53,12 @@ test('moves on the remote are clamped, and going back over the left edge returns
 	const s = setup();
 	s.handle([move(1469, 478, 5, 0)]);
 	let r = s.handle([move(1469, 478, 100, -2000)]);
-	assert.deepEqual(r.input, [['a', 100 / 1919, 0]]);
+	assert.deepEqual(r.input, [['a', 101 / 1919, 0]]);
 	r = s.handle([move(1469, 478, -150, 539.5)]);
 	assert.equal(s.where, 'local');
 	assert.ok(r.left);
 	assert.equal(r.left.x, 1468);
-	assert.ok(Math.abs(r.left.y - 0.5 * 955) < 1);
+	assert.equal(r.left.y, 539.5 - 62);
 });
 
 test('keys and modifiers are mapped, ⌘ as Ctrl, repeats dropped', () => {
@@ -98,8 +101,8 @@ test('leaving releases what is still down on the remote', () => {
 test('a remote on the left: enter on its right edge, come back moving right', () => {
 	const s = setup('left');
 	s.handle([move(0, 0, -5, 0)]);
-	assert.equal(s.rx, 1919);
-	assert.equal(s.ry, 0);
+	assert.equal(s.rx, 1918);
+	assert.equal(s.ry, 62);
 	const r = s.handle([move(0, 0, 10, 0)]);
 	assert.deepEqual(r.left, { x: 1, y: 0 });
 });

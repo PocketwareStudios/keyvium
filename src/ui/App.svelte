@@ -4,10 +4,11 @@
 	import { keyName } from '../core/keys.ts';
 	import { DEFAULT_PORT, settingsIn, type AgentMessage, type Authority, type MacMessage } from '../core/protocol.ts';
 	import { Receiver, type Injection } from '../core/receiver.ts';
-	import { outerEdgeAt, screenAt, type Edge, type Screen } from '../core/screens.ts';
+	import { arrange, beside, pointIn, rectsIn, seams, shift } from '../core/placement.ts';
+	import { screenAt, type Edge, type Point, type Rect, type Screen } from '../core/screens.ts';
 	import { DEFAULT_CONFIG, Switcher, type SwitchResult } from '../core/switcher.ts';
 	import { strongCode } from '../core/secure.ts';
-	import { native, newCode, onInput, onScreensChanged, pick, primitives } from './host.ts';
+	import { native, newCode, onInput, onMapDrag, onScreensChanged, pick, primitives } from './host.ts';
 	import { Link, type Agent } from './link.ts';
 
 	const LOG_SIZE = 30;
@@ -15,7 +16,11 @@
 
 	// Settings, kept between launches.
 	const saved = JSON.parse(localStorage.getItem('mnm.settings') ?? '{}');
-	let side = $state<Edge>(SIDES.includes(saved.side) ? saved.side : DEFAULT_CONFIG.side);
+	// Where the Ubuntu desktop was dragged to. Before that, a side (all there was before the map).
+	const side: Edge = SIDES.includes(saved.side) ? saved.side : 'right';
+	let dragged = $state<Point | undefined>(pointIn(saved.place));
+	/** Its screens, kept for when it is away. */
+	let agentScreens = $state.raw<Rect[]>(rectsIn(saved.agentScreens));
 	let cmdAsCtrl = $state<boolean>(saved.cmdAsCtrl ?? DEFAULT_CONFIG.cmdAsCtrl);
 	let authority = $state<Authority>(saved.authority === 'agent' ? 'agent' : 'mac');
 	let shareClip = $state<boolean>(saved.clip ?? true);
@@ -27,17 +32,15 @@
 	const storedCode = localStorage.getItem('mnm.code') ?? '';
 	let code = $state<string>(strongCode(storedCode) ? storedCode : newCode());
 	$effect(() => {
-		localStorage.setItem('mnm.settings', JSON.stringify({ side, cmdAsCtrl, authority, clip: shareClip, tray, agentName }));
+		localStorage.setItem('mnm.settings', JSON.stringify({ side, place: dragged, agentScreens, cmdAsCtrl, authority, clip: shareClip, tray, agentName }));
 		native.setTray(tray);
 		localStorage.setItem('mnm.code', code);
-		switcher.config.side = side;
 		switcher.config.cmdAsCtrl = cmdAsCtrl;
-		receiver.side = side;
 		receiver.cmdAsCtrl = cmdAsCtrl;
 	});
 	// Role changes: tell the agent; the side that stops being authoritative lets go of everything.
 	$effect(() => {
-		const role = { authority, side, clip: shareClip, cmdAsCtrl };
+		const role = { authority, place, screens, clip: shareClip, cmdAsCtrl };
 		if (role.authority === 'agent' && switcher.where === 'remote') {
 			apply(switcher.forceLocal());
 			native.setRemote(false, NaN, NaN);
@@ -49,7 +52,7 @@
 
 	let trusted = $state(native.trusted());
 	let capturing = $state(false);
-	let screens = $state<Screen[]>(native.screens());
+	let screens = $state.raw<Screen[]>(native.screens());
 	let pointer = $state({ x: 0, y: 0 });
 	let remotePointer = $state({ x: 0, y: 0 });
 	let where = $state<'local' | 'remote'>('local');
@@ -66,16 +69,37 @@
 	$effect(() => {
 		switcher.screens = screens;
 		receiver.screens = screens;
+		switcher.place = place;
+		receiver.agentScreens = shift(agentScreens, place);
+	});
+
+	// ---- The map of the screens ----
+	/** The wished place, or the nearest that touches: screens come and go. */
+	const place = $derived(arrange(screens, agentScreens, dragged ?? beside(screens, agentScreens, side)));
+	/** While dragging: only the map follows. */
+	let dragging = $state<Point | undefined>();
+	$effect(() => {
+		const at = dragging ?? place;
+		const moving = shift(agentScreens, at);
+		native.setMap({ fixed: screens, fixedName: 'This Mac', moving, movingName: agentName, place: at, seams: seams(screens, moving) });
+	});
+	onMapDrag((x, y, magnet, done) => {
+		const at = arrange(screens, agentScreens, { x, y }, magnet);
+		dragging = done ? undefined : at;
+		if (done) dragged = at;
 	});
 
 	const crypto = primitives();
 	if (!crypto) throw new Error('Mister Net Mouse needs its macOS host (CryptoKit) for the encrypted link');
-	const link = new Link(DEFAULT_PORT, crypto, () => code, () => ({ authority, side, clip: shareClip, cmdAsCtrl }), {
+	const link = new Link(DEFAULT_PORT, crypto, () => code, () => ({ authority, place, screens, clip: shareClip, cmdAsCtrl }), {
 		listening: (port, addresses) => (listening = `port ${port} on ${addresses.join(', ') || 'no network'}`),
 		message: (m) => fromAgent(m),
 		agent: (a) => {
 			agent = a;
-			if (a) agentName = a.name;
+			if (a) {
+				agentName = a.name;
+				agentScreens = a.desktop.monitors;
+			}
 			clip.last = null; // a new agent has its own clipboard
 			switcher.desktop = authority === 'mac' ? (a?.desktop ?? null) : null;
 			if (!a && receiver.active) {
@@ -146,7 +170,7 @@
 			// Changed in the Ubuntu window. The effects above save it and answer with the new role.
 			const s = settingsIn(m);
 			authority = s.authority ?? authority;
-			side = s.side ?? side;
+			if (s.place) dragged = arrange(screens, agentScreens, s.place);
 			shareClip = s.clip ?? shareClip;
 			cmdAsCtrl = s.cmdAsCtrl ?? cmdAsCtrl;
 			return;
@@ -154,7 +178,7 @@
 		if (authority !== 'agent') return;
 		switch (m.t) {
 			case 'cross':
-				inject(receiver.cross(m.at));
+				inject(receiver.cross(pointIn(m) ?? { x: 0, y: 0 }));
 				receiving = receiver.active;
 				return;
 			case 'input': {
@@ -162,7 +186,7 @@
 				inject(r.inject);
 				if (r.back !== undefined) {
 					sendClip();
-					send({ t: 'return', at: r.back });
+					send({ t: 'return', ...r.back });
 				}
 				receiving = receiver.active;
 				return;
@@ -279,8 +303,6 @@
 	const owner = $derived(computers.findIndex((c) => c.id === authority));
 
 	const screen = $derived(screenAt(screens, pointer));
-	const edge = $derived(outerEdgeAt(screens, pointer));
-	const sideLabel: Record<Edge, string> = { left: 'Left', right: 'Right', top: 'Above', bottom: 'Below' };
 </script>
 
 <box gap={14} padding={20} grow>
@@ -288,7 +310,7 @@
 		<text size={22} weight="bold">Mister Net Mouse</text>
 		<text color="secondary"
 			>{authority === 'mac'
-				? `Push the pointer off the ${side} edge to use the Ubuntu machine. ⌃⌥⌘Esc always brings it back.`
+				? 'Push the pointer over the blue edge in the map to use the Ubuntu machine. ⌃⌥⌘Esc always brings it back.'
 				: 'The Ubuntu machine owns the mouse and keyboard; this Mac receives them.'}</text
 		>
 	</box>
@@ -309,7 +331,7 @@
 				? receiving
 					? `${agent?.name ?? 'Ubuntu'}'s mouse and keyboard are on this Mac`
 					: agent
-						? `Pointer on ${agent.name}: push it off its ${side === 'right' ? 'left' : side === 'left' ? 'right' : side === 'top' ? 'bottom' : 'top'} edge to come here`
+						? `Pointer on ${agent.name}: push it over the blue edge to come here`
 						: 'Waiting for the agent, which owns the mouse and keyboard'
 				: where === 'remote'
 					? `Pointer on ${agent?.name ?? 'the agent'}`
@@ -318,10 +340,21 @@
 		{#if authority === 'agent'}
 			<text color="secondary">Ctrl+Alt+Super+Esc on {agent?.name ?? 'Ubuntu'}'s keyboard always takes it back there.</text>
 		{:else if where === 'remote'}
-			<text color="secondary">At {Math.round(remotePointer.x)}, {Math.round(remotePointer.y)} there · move back over the {side === 'right' ? 'left' : side === 'left' ? 'right' : side === 'top' ? 'bottom' : 'top'} edge to return</text>
+			<text color="secondary">At {Math.round(remotePointer.x)}, {Math.round(remotePointer.y)} there · move back over the blue edge to return</text>
 		{:else}
-			<text color="secondary">{Math.round(pointer.x)}, {Math.round(pointer.y)} {screen ? `on ${screen.name}` : ''}{edge ? ` · at the ${edge} edge` : ''}</text>
+			<text color="secondary">{Math.round(pointer.x)}, {Math.round(pointer.y)} {screen ? `on ${screen.name}` : ''}</text>
 		{/if}
+	</box>
+
+	<box gap={6}>
+		<text weight="semibold">Screens</text>
+		<!-- The host puts the map here: Sources/MisterNetMouse/ScreenMap.swift. -->
+		<img alt="screen-map" height={190} />
+		<text color="secondary"
+			>{agentScreens.length
+				? `Drag ${agentName} to where it really is. The pointer goes over at the blue edge.`
+				: 'The Ubuntu screens show up here once its agent has connected.'}</text
+		>
 	</box>
 
 	<box gap={6}>
@@ -333,7 +366,7 @@
 		{/if}
 		<box direction="row" gap={8} align="center">
 			<text>Pairing code</text>
-			<text size={15} weight="bold">{code}</text>
+			<text size={15} weight="bold">{native.picture ? '•••••' : code}</text>
 		</box>
 		<box direction="row" gap={8} align="center">
 			<button onclick={() => native.setClipboard(code)}>Copy code</button>
@@ -358,12 +391,6 @@
 	</box>
 
 	<box gap={6}>
-		<text weight="semibold">Where the Ubuntu screen is</text>
-		<box direction="row" gap={6}>
-			{#each SIDES as s (s)}
-				<button disabled={s === side} onclick={() => (side = s)}>{sideLabel[s]}</button>
-			{/each}
-		</box>
 		<box direction="row" gap={8} align="center">
 			<toggle checked={cmdAsCtrl} onchange={(e) => (cmdAsCtrl = e.currentTarget.checked)} />
 			<text>⌘ ↔ Ctrl: ⌘ types Ctrl on Ubuntu, and its Ctrl types ⌘ here</text>

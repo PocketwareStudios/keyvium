@@ -14,7 +14,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir, hostname } from 'node:os';
 import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { OPPOSITE } from '../../src/core/pointer.ts';
+import { pointIn, rectsIn } from '../../src/core/placement.ts';
 import {
 	AGENT_SILENCE_MS,
 	PING_MS,
@@ -225,7 +225,7 @@ function run(r: AuthorityResult) {
 	}
 	if (r.cross !== undefined) {
 		flush();
-		send({ t: 'cross', at: r.cross });
+		send({ t: 'cross', ...r.cross });
 		void sendClip();
 	}
 	if (r.toMac.length) {
@@ -258,11 +258,14 @@ function flush() {
 }
 
 function setRole(settings: Settings) {
-	const { authority: next, side, clip: share, cmdAsCtrl } = settings;
-	state.settings = { authority: next, side, clip: share === true, cmdAsCtrl: cmdAsCtrl !== false };
+	const { authority: next, clip: share, cmdAsCtrl } = settings;
+	const place = pointIn(settings.place) ?? authority.place;
+	const screens = settings.screens ? rectsIn(settings.screens) : authority.macScreens;
+	state.settings = { authority: next, place, screens, clip: share === true, cmdAsCtrl: cmdAsCtrl !== false };
 	control.changed();
 	shareClip = share === true;
-	authority.macSide = OPPOSITE[side];
+	authority.place = place;
+	authority.macScreens = screens;
 	if (next === role) return;
 	role = next;
 	if (role === 'agent') {
@@ -452,7 +455,7 @@ function connect() {
 				receiveClip(msg.text);
 				return;
 			case 'return':
-				if (role === 'agent' && authority.where === 'mac') run(authority.comeBack(msg.at));
+				if (role === 'agent' && authority.where === 'mac') run(authority.comeBack(pointIn(msg) ?? authority.place));
 				return;
 			case 'enter':
 				pointerAt('here');
@@ -473,7 +476,7 @@ setInterval(async () => {
 	const d = boundingDesktop(m)!;
 	monitors = m;
 	authority.monitors = m;
-	if (d.width !== desktop.width || d.height !== desktop.height) {
+	if (JSON.stringify(d) !== JSON.stringify(desktop)) {
 		desktop = d;
 		state.desktop = d;
 		control.changed();

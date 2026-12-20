@@ -1,7 +1,7 @@
 // The window's line to the agent: a Unix socket in the user's private runtime directory, one JSON
 // object per line. The agent sends its state on connection and at every change; the window
 // (linux/ui/main.js) sends:
-//   {"t":"set", "authority"|"side"|"clip"|"cmdAsCtrl": …}   a setting, passed on to the Mac
+//   {"t":"set", "authority"|"place"|"clip"|"cmdAsCtrl": …}  a setting, passed on to the Mac
 //   {"t":"tray", "on": true|false}                          this computer's top-bar icon
 //   {"t":"connect", "server"?: "ws://…", "code"?: "…"}      save and connect again
 // The pairing code goes in, never out: the state only says whether there is one.

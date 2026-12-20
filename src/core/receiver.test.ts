@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { beside, shift } from './placement.ts';
 import { Receiver } from './receiver.ts';
 
 const mac = { id: 1, name: 'Built-in', main: true, x: 0, y: 0, width: 1470, height: 956 };
@@ -7,21 +8,22 @@ const mac = { id: 1, name: 'Built-in', main: true, x: 0, y: 0, width: 1470, heig
 function setup(side: 'left' | 'right' = 'right') {
 	const r = new Receiver();
 	r.screens = [mac];
-	r.side = side;
+	const imac = [{ x: 0, y: 0, width: 1920, height: 1080 }];
+	r.agentScreens = shift(imac, beside([mac], imac, side));
 	return r;
 }
 
-test('arrives one pixel inside the edge facing the agent', () => {
+test('arrives where the agent says, on a screen', () => {
 	const r = setup('right');
-	assert.deepEqual(r.cross(0.5), [{ kind: 'move', x: 1468, y: 477.5 }]);
+	assert.deepEqual(r.cross({ x: 1468, y: 477.5 }), [{ kind: 'move', x: 1468, y: 477.5 }]);
 	assert.equal(r.active, true);
 	const l = setup('left');
-	assert.deepEqual(l.cross(0), [{ kind: 'move', x: 1, y: 0 }]);
+	assert.deepEqual(l.cross({ x: -40, y: 20 }), [{ kind: 'move', x: 0, y: 20 }]);
 });
 
 test('moves, clicks and keys are injected; Ctrl types ⌘', () => {
 	const r = setup();
-	r.cross(0.5);
+	r.cross({ x: 1468, y: 477.5 });
 	const out = r.handle([
 		['r', -100, 10],
 		['b', 0, 1],
@@ -47,17 +49,17 @@ test('moves, clicks and keys are injected; Ctrl types ⌘', () => {
 
 test('pushing back over the edge facing the agent returns, releasing what is down', () => {
 	const r = setup();
-	r.cross(0.5);
+	r.cross({ x: 1468, y: 477.5 });
 	r.handle([['k', 42, 1]]);
 	const out = r.handle([['r', 5, 0]]);
-	assert.ok(out.back !== undefined && Math.abs(out.back - 0.5) < 0.01);
+	assert.deepEqual(out.back, { x: 1471, y: 477.5 });
 	assert.deepEqual(out.inject.slice(1), [{ kind: 'key', code: 0x38, down: false }]);
 	assert.equal(r.active, false);
 });
 
 test('no return during a drag; other edges just stop the pointer', () => {
 	const r = setup();
-	r.cross(0.5);
+	r.cross({ x: 1468, y: 477.5 });
 	r.handle([['b', 0, 1]]);
 	assert.equal(r.handle([['r', 50, 0]]).back, undefined);
 	assert.equal(r.handle([['r', 0, -5000]]).back, undefined);
@@ -66,7 +68,7 @@ test('no return during a drag; other edges just stop the pointer', () => {
 
 test('a held key: still-held signals pass only while it is down', () => {
 	const r = setup();
-	r.cross(0.5);
+	r.cross({ x: 1468, y: 477.5 });
 	const out = r.handle([
 		['k', 30, 2], // never pressed here: dropped
 		['k', 30, 1],

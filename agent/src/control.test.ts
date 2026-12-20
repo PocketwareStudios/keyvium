@@ -31,10 +31,10 @@ test('the window gets the state, then every change, and its commands arrive', as
 	const [first] = await once(lines, 'line');
 	assert.equal(JSON.parse(first).connected, false);
 	assert.equal(statSync(path).mode & 0o777, 0o600);
-	client.write('nonsense\n{"t":"set","side":"left","clip":"yes","authority":"me"}\n{"t":"tray","on":false}\n{"t":"connect","server":" ws://mac:1 ","code":""}\n');
+	client.write('nonsense\n{"t":"set","place":{"x":5,"y":"6"},"cmdAsCtrl":false,"clip":"yes","authority":"me"}\n{"t":"tray","on":false}\n{"t":"connect","server":" ws://mac:1 ","code":""}\n');
 	const [second] = await once(lines, 'line');
 	assert.equal(JSON.parse(second).connected, true);
-	assert.deepEqual(got, [{ side: 'left' }, false, ['ws://mac:1', undefined]]);
+	assert.deepEqual(got, [{ cmdAsCtrl: false }, false, ['ws://mac:1', undefined]]);
 	client.destroy();
 	server.close();
 	rmSync(dir, { recursive: true });

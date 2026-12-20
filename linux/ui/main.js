@@ -9,25 +9,10 @@ import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk?version=4.0';
 import System from 'system';
 import { AgentLine, macName } from './agent-line.js';
+import { ScreenMap } from './screen-map.js';
 
 const APP_ID = 'com.pocketwarestudios.MisterNetMouse';
 const SERVICE = 'mister-net-mouse-agent.service';
-
-const OPPOSITE = { left: 'right', right: 'left', top: 'bottom', bottom: 'top' };
-const PLACES = [['left', 'Left'], ['right', 'Right'], ['top', 'Above'], ['bottom', 'Below']];
-
-/** A row with a choice of buttons; onPick(name) only when the user picks. */
-function choiceRow(title, subtitle, choices, onPick) {
-	const row = new Adw.ActionRow({ title, subtitle });
-	const group = new Adw.ToggleGroup({ valign: Gtk.Align.CENTER });
-	for (const [name, label] of choices) group.add(new Adw.Toggle({ name, label }));
-	let shown = null;
-	group.connect('notify::active-name', () => {
-		if (group.active_name && group.active_name !== shown) onPick((shown = group.active_name));
-	});
-	row.add_suffix(group);
-	return { row, show: (name) => group.set_active_name((shown = name)) };
-}
 
 /** A dropdown row; show(ids, names, id) sets the list and the choice. */
 function dropdownRow(title, subtitle, onPick) {
@@ -83,11 +68,15 @@ function build(app) {
 	// Settings
 	const host = GLib.get_host_name();
 	const owner = dropdownRow('Mouse and keyboard to share', 'The other computer receives them', (authority) => set({ authority }));
-	const place = choiceRow('Where the Mac is', 'Seen from this screen', PLACES, (side) => set({ side: OPPOSITE[side] }));
 	const clip = switchRow('Share the clipboard', 'Copied text follows the pointer', (on) => set({ clip: on }));
 	const swap = switchRow('Swap ⌘ and Ctrl', 'Ctrl+C here works as ⌘C on the Mac, and the other way', (on) => set({ cmdAsCtrl: on }));
 	const settings = new Adw.PreferencesGroup({ title: 'Sharing' });
-	for (const s of [owner, place, clip, swap]) settings.add(s.row);
+	for (const s of [owner, clip, swap]) settings.add(s.row);
+
+	// Screens
+	const map = new ScreenMap((place) => set({ place }));
+	const screens = new Adw.PreferencesGroup({ title: 'Screens', description: 'Drag the Mac to where it really is. The pointer goes over at the blue edge.' });
+	screens.add(map.widget);
 
 	// This computer only
 	const tray = switchRow('Show in the top bar', 'Where the pointer is, and a way back to this window', (on) => line.send({ t: 'tray', on }));
@@ -114,10 +103,10 @@ function build(app) {
 	logGroup.add(logRow);
 
 	const page = new Adw.PreferencesPage();
-	for (const g of [statusGroup, settings, local, connection, logGroup]) page.add(g);
+	for (const g of [statusGroup, screens, settings, local, connection, logGroup]) page.add(g);
 	const view = new Adw.ToolbarView({ content: page });
 	view.add_top_bar(new Adw.HeaderBar());
-	const window = new Adw.ApplicationWindow({ application: app, title: 'Mister Net Mouse', default_width: 600, default_height: 740, content: view });
+	const window = new Adw.ApplicationWindow({ application: app, title: 'Mister Net Mouse', default_width: 600, default_height: 860, content: view });
 
 	let savedServer = null;
 	function show(s) {
@@ -127,7 +116,7 @@ function build(app) {
 		icon.icon_name = name;
 		icon.css_classes = [style];
 		start.visible = !s;
-		settings.sensitive = !!s?.connected && !!s.settings;
+		screens.sensitive = settings.sensitive = !!s?.connected && !!s.settings;
 		connection.sensitive = local.sensitive = !!s;
 		if (!s) {
 			devices.visible = false;
@@ -135,7 +124,7 @@ function build(app) {
 		}
 		if (s.settings) {
 			owner.show([{ id: 'agent', name: host }, { id: 'mac', name: macName(s) }], s.settings.authority);
-			place.show(OPPOSITE[s.settings.side]);
+			map.show(s.desktop?.monitors ?? [], host, s.settings.screens, macName(s), s.settings.place);
 			clip.show(s.settings.clip);
 			swap.show(s.settings.cmdAsCtrl);
 		}
@@ -164,7 +153,7 @@ function describe(s) {
 	const here = s.pointer === 'here';
 	if (s.settings?.authority === 'agent') {
 		return here
-			? ['Connected: the pointer is here', 'Push it off the edge facing the Mac to go there.', 'input-mouse-symbolic', 'success']
+			? ['Connected: the pointer is here', 'Push it over the blue edge to go to the Mac.', 'input-mouse-symbolic', 'success']
 			: ['Connected: the pointer is on the Mac', 'Ctrl+Alt+Super+Esc always brings it back.', 'input-mouse-symbolic', 'accent'];
 	}
 	return here

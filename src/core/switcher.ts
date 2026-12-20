@@ -4,11 +4,10 @@
 import type { InputEvent } from './events.ts';
 import { MAC_CAPS_LOCK, MODIFIER_KEYS, macToEvdev } from './keys.ts';
 import type { Desktop, RemoteInput } from './protocol.ts';
-import { alongEdge, outerEdgeAt, screenAt, type Edge, type Point, type Screen } from './screens.ts';
+import { comeOut, facing, move, onScreen, shift } from './placement.ts';
+import type { Edge, Point, Rect } from './screens.ts';
 
 export interface SwitcherConfig {
-	/** Which side of this Mac's desktop the remote one is on. */
-	side: Edge;
 	/** ⌘ types Ctrl on the remote (and ⌃ types Super), so ⌘C copies there too. */
 	cmdAsCtrl: boolean;
 	/** Remote pointer speed: remote pixels per Mac point. */
@@ -17,7 +16,7 @@ export interface SwitcherConfig {
 	wheelPerPoint: number;
 }
 
-export const DEFAULT_CONFIG: SwitcherConfig = { side: 'right', cmdAsCtrl: true, speed: 1, wheelPerPoint: 12 };
+export const DEFAULT_CONFIG: SwitcherConfig = { cmdAsCtrl: true, speed: 1, wheelPerPoint: 12 };
 
 export interface SwitchResult {
 	/** Input to send to the remote, in order. */
@@ -37,16 +36,17 @@ const PUSH: Record<Edge, (e: { dx: number; dy: number }) => boolean> = {
 
 export class Switcher {
 	config: SwitcherConfig;
-	screens: Screen[] = [];
+	screens: Rect[] = [];
 	/** Null while no agent is connected: the pointer stays here. */
 	desktop: Desktop | null = null;
+	/** Where the remote desktop is, in this Mac's coordinates. */
+	place: Point = { x: 0, y: 0 };
 
 	where: 'local' | 'remote' = 'local';
 	/** Remote pointer in remote pixels. */
 	rx = 0;
 	ry = 0;
 
-	private from: Screen | undefined;
 	private localButtons = new Set<number>();
 	/** After a forced return, the pointer must leave the edge before it can cross again. */
 	private armed = true;
@@ -83,51 +83,33 @@ export class Switcher {
 		if (e.type !== 'move') return;
 
 		const p = { x: e.x, y: e.y };
-		const edge = outerEdgeAt(this.screens, p);
+		const edges = facing(this.screens, this.agentScreens(), p);
 		if (!this.armed) {
-			if (edge !== this.config.side) this.armed = true;
+			if (!edges.length) this.armed = true;
 			return;
 		}
+		const edge = edges.find((x) => PUSH[x](e));
 		// No crossing during a drag: the button would stay down on this Mac.
-		if (!this.desktop || this.localButtons.size || edge !== this.config.side || !PUSH[edge](e)) return;
-
-		const screen = screenAt(this.screens, p)!;
-		const t = alongEdge(screen, edge, p);
-		const { width, height } = this.desktop;
-		this.from = screen;
+		if (!edge || !this.desktop || this.localButtons.size) return;
 		this.where = 'remote';
-		this.rx = edge === 'left' ? width - 1 : edge === 'right' ? 0 : t * (width - 1);
-		this.ry = edge === 'top' ? height - 1 : edge === 'bottom' ? 0 : t * (height - 1);
+		this.at(onScreen(this.agentScreens(), comeOut(p, edge)));
 		result.entered = true;
 		result.input.push(this.position());
 	}
 
 	private remote(e: InputEvent, result: SwitchResult) {
-		const desktop = this.desktop;
-		if (!desktop) return; // forceLocal is called on disconnect
+		if (!this.desktop) return; // forceLocal is called on disconnect
 		switch (e.type) {
 			case 'move': {
-				const { width, height } = desktop;
-				const x = this.rx + e.dx * this.config.speed;
-				const y = this.ry + e.dy * this.config.speed;
-				// Back over the edge we came in by (the one facing the Mac)?
-				const side = this.config.side;
-				const back =
-					(side === 'right' && x < 0) ||
-					(side === 'left' && x > width - 1) ||
-					(side === 'bottom' && y < 0) ||
-					(side === 'top' && y > height - 1);
-				if (back && !this.remoteButtons.size) {
-					// The return spot uses this move too (clamped), not only the last position.
-					this.rx = Math.min(width - 1, Math.max(0, x));
-					this.ry = Math.min(height - 1, Math.max(0, y));
+				const from = { x: this.rx + this.place.x, y: this.ry + this.place.y };
+				const moved = move(this.agentScreens(), this.screens, from, e.dx * this.config.speed, e.dy * this.config.speed);
+				this.at(moved.point);
+				if (moved.cross && !this.remoteButtons.size) {
 					result.input.push(...this.releaseAll());
-					result.left = this.returnPoint();
+					result.left = onScreen(this.screens, moved.cross);
 					this.where = 'local';
 					return;
 				}
-				this.rx = Math.min(width - 1, Math.max(0, x));
-				this.ry = Math.min(height - 1, Math.max(0, y));
 				result.input.push(this.position());
 				return;
 			}
@@ -192,21 +174,13 @@ export class Switcher {
 		return ['a', this.rx / Math.max(1, width - 1), this.ry / Math.max(1, height - 1)];
 	}
 
-	/** Just inside the edge we left from, at the same relative spot along it. */
-	private returnPoint(): Point {
-		const s = this.from ?? this.screens.find((x) => x.main) ?? this.screens[0];
-		const { width, height } = this.desktop!;
-		const ty = this.ry / Math.max(1, height - 1);
-		const tx = this.rx / Math.max(1, width - 1);
-		switch (this.config.side) {
-			case 'right':
-				return { x: s.x + s.width - 2, y: s.y + ty * (s.height - 1) };
-			case 'left':
-				return { x: s.x + 1, y: s.y + ty * (s.height - 1) };
-			case 'bottom':
-				return { x: s.x + tx * (s.width - 1), y: s.y + s.height - 2 };
-			case 'top':
-				return { x: s.x + tx * (s.width - 1), y: s.y + 1 };
-		}
+	/** The agent's screens in the Mac's coordinates. */
+	private agentScreens(): Rect[] {
+		return shift(this.desktop?.monitors ?? [], this.place);
+	}
+
+	private at(p: Point) {
+		this.rx = p.x - this.place.x;
+		this.ry = p.y - this.place.y;
 	}
 }

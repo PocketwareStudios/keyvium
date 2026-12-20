@@ -1,10 +1,10 @@
-// The encrypted channel between the Mac and the agent (protocol v3).
+// The encrypted channel between the Mac and the agent (since protocol v3).
 //
 // The pairing code is a pre-shared secret of about 125 bits, shown in the Mac app and given once to
 // the agent (--code). Each connection:
 //
-//   agent → Mac   {"t":"e","v":3,"key":<agent ephemeral X25519 public key>}   (clear)
-//   Mac → agent   {"t":"e","v":3,"key":<Mac ephemeral X25519 public key>}     (clear)
+//   agent → Mac   {"t":"e","v":4,"key":<agent ephemeral X25519 public key>}   (clear)
+//   Mac → agent   {"t":"e","v":4,"key":<Mac ephemeral X25519 public key>}     (clear)
 //   then every frame, both ways: base64(ChaCha20-Poly1305(JSON message))
 //
 // Keys: HKDF-SHA256(ikm = X25519(ephemeral, peer ephemeral), salt = the code, info = label and both
@@ -16,7 +16,7 @@
 // The primitives come from CryptoKit on the Mac (Sources/MisterNetMouse/Crypto.swift) and from
 // node:crypto in the agent (agent/src/node-crypto.ts). Binary values are base64 strings.
 
-export const SECURE_VERSION = 3;
+export const SECURE_VERSION = 4;
 const LABEL = 'mister-net-mouse/3';
 
 export interface Primitives {

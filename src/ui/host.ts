@@ -1,7 +1,19 @@
 // The native side, installed by the macOS host before the bundle runs (Sources/MisterNetMouse/Bridge.swift).
 import type { InputEvent } from '../core/events.ts';
-import type { Screen } from '../core/screens.ts';
+import type { Seam } from '../core/placement.ts';
+import type { Point, Rect, Screen } from '../core/screens.ts';
 import type { Primitives } from '../core/secure.ts';
+
+/** What the map of the screens shows, all in the Mac's display coordinates. */
+export interface ScreenMap {
+	fixed: Rect[];
+	fixedName: string;
+	/** The screens that can be dragged, where they are now. */
+	moving: Rect[];
+	movingName: string;
+	place: Point;
+	seams: Seam[];
+}
 
 /** CryptoKit (Sources/InputCapture/Crypto.swift): failures return "". */
 interface NativeCrypto {
@@ -32,6 +44,9 @@ interface NativeInput {
 	inject(kind: 'move' | 'button' | 'scroll' | 'key', a: number, b: number): void;
 	/** The status line at the top of the menu bar menu. */
 	setStatus(text: string): void;
+	/** Being pictured (--snapshot): no secrets on screen. */
+	picture?: boolean;
+	setMap(map: ScreenMap): void;
 	/** Shows or hides the menu bar item. */
 	setTray(on: boolean): void;
 	/** A dropdown menu under the pointer; use `pick`. */
@@ -46,6 +61,7 @@ declare global {
 	var __mnm: NativeInput | undefined;
 	var __mnmEvents: ((batch: InputEvent[]) => void) | undefined;
 	var __mnmScreensChanged: (() => void) | undefined;
+	var __mnmMapDrag: ((x: number, y: number, magnet: number, done: boolean) => void) | undefined;
 	var __mnmPicked: ((index: number) => void) | undefined;
 }
 
@@ -60,6 +76,7 @@ const absent: NativeInput = {
 	heartbeat: () => {},
 	inject: () => {},
 	setStatus: () => {},
+	setMap: () => {},
 	setTray: () => {},
 	showMenu: () => {},
 	clipboard: () => '',
@@ -91,6 +108,11 @@ export function primitives(): Primitives | null {
 /** A new pairing code (the host's secure random generator). */
 export function newCode(): string {
 	return native.crypto?.newCode() ?? '';
+}
+
+/** The screens in the map are dragged: to x, y, lining up within `magnet` pixels; `done` when let go. */
+export function onMapDrag(fn: (x: number, y: number, magnet: number, done: boolean) => void) {
+	globalThis.__mnmMapDrag = fn;
 }
 
 /** Opens a dropdown under the pointer; `picked` gets the index of the choice, if one is made. */

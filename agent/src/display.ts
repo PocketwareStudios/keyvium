@@ -2,6 +2,7 @@
 // the bounding box of the logical monitors, each one its current mode divided by its scale.
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { normalized } from '../../src/core/placement.ts';
 import type { Desktop } from '../../src/core/protocol.ts';
 
 const run = promisify(execFile);
@@ -46,7 +47,7 @@ export function boundingDesktop(monitors: LogicalMonitor[]): Desktop | null {
 	const top = Math.min(...monitors.map((m) => m.y));
 	const right = Math.max(...monitors.map((m) => m.x + m.width));
 	const bottom = Math.max(...monitors.map((m) => m.y + m.height));
-	return { width: right - left, height: bottom - top };
+	return { width: right - left, height: bottom - top, monitors: normalized(monitors) };
 }
 
 /** The desktop size, or null when Mutter can't be asked (not GNOME, no session bus). */

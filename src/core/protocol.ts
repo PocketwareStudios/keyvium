@@ -2,12 +2,14 @@
 // JSON messages, each encrypted after a short clear handshake (src/core/secure.ts); svelte-appkit's
 // server carries text only, so frames are base64.
 //
-// `side` is where the agent's screen is, seen from the Mac. When the agent is authoritative it
-// owns the pointer while it is on its own screen, and the Mac drives its own cursor from the agent's
-// relative motion until the pointer comes back over that same edge.
-import type { Edge } from './screens.ts';
+// `place` is where the agent's desktop is next to the Mac's (placement.ts). When the agent is
+// authoritative it owns the pointer while it is on its own screens, and the Mac drives its own cursor
+// from the agent's relative motion until the pointer goes back over a shared edge. Points in messages
+// are in the shared space, the Mac's display coordinates.
+import { pointIn } from './placement.ts';
+import type { Point, Rect } from './screens.ts';
 
-export const PROTOCOL_VERSION = 3;
+export const PROTOCOL_VERSION = 4;
 export const DEFAULT_PORT = 24801;
 export const BONJOUR_TYPE = '_mnm._tcp';
 
@@ -33,13 +35,15 @@ export type Authority = 'mac' | 'agent';
 export interface Desktop {
 	width: number;
 	height: number;
+	/** Its screens, from the desktop's top-left corner. */
+	monitors: Rect[];
 }
 
 export type AgentMessage =
 	| { t: 'hello'; v: number; name: string; desktop: Desktop } // first encrypted frame: proves the code
 	| { t: 'desktop'; desktop: Desktop } // the layout changed
 	// Agent authoritative:
-	| { t: 'cross'; at: number } // the pointer goes over to the Mac, entering at `at` (0..1) along the edge
+	| ({ t: 'cross' } & Point) // the pointer goes over to the Mac, to this point
 	| { t: 'input'; ev: AgentInput[] }
 	| { t: 'released' } // the agent took the pointer back by itself (hotkey, watchdog)
 	| { t: 'clip'; text: string } // this machine's clipboard, sent as control leaves it
@@ -49,7 +53,7 @@ export type AgentMessage =
 export type MacMessage =
 	| ({ t: 'welcome'; name: string } & Role)
 	| ({ t: 'role' } & Role) // settings changed in the app
-	| { t: 'return'; at: number } // agent authoritative: the pointer comes back, at `at` along the edge
+	| ({ t: 'return' } & Point) // agent authoritative: the pointer goes back, to this point
 	| { t: 'input'; ev: RemoteInput[] }
 	| { t: 'enter' }
 	| { t: 'leave' } // pointer back on the Mac: release every key and button still down
@@ -59,7 +63,10 @@ export type MacMessage =
 /** What the Mac app's settings decide for both machines. */
 export interface Role {
 	authority: Authority;
-	side: Edge;
+	/** Where the agent's desktop is, in the Mac's display coordinates. */
+	place: Point;
+	/** The Mac's screens (from the Mac only). */
+	screens?: Rect[];
 	/** Share the clipboard; when false neither side sends it. Absent from older apps: false. */
 	clip?: boolean;
 	/** ⌘ types Ctrl on Ubuntu, and its Ctrl types ⌘ on the Mac. */
@@ -70,7 +77,8 @@ export interface Role {
 export function settingsIn(x: Record<string, unknown>): Partial<Role> {
 	const r: Partial<Role> = {};
 	if (x.authority === 'mac' || x.authority === 'agent') r.authority = x.authority;
-	if (x.side === 'left' || x.side === 'right' || x.side === 'top' || x.side === 'bottom') r.side = x.side;
+	const place = pointIn(x.place);
+	if (place) r.place = place;
 	if (typeof x.clip === 'boolean') r.clip = x.clip;
 	if (typeof x.cmdAsCtrl === 'boolean') r.cmdAsCtrl = x.cmdAsCtrl;
 	return r;

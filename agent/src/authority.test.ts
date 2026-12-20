@@ -5,7 +5,9 @@ import { Authority } from './authority.ts';
 function setup() {
 	const a = new Authority();
 	a.monitors = [{ x: 0, y: 0, width: 1920, height: 1080 }];
-	a.macSide = 'left';
+	// A Mac whose screen ends where this one starts, 100 lower.
+	a.macScreens = [{ x: 0, y: 0, width: 1470, height: 956 }];
+	a.place = { x: 1470, y: -100 };
 	a.accel.settings = { speed: 0, profile: 'flat', dpi: 1000 }; // no acceleration: exact numbers
 	return a;
 }
@@ -18,11 +20,11 @@ test('starts centred and drives the tablet', () => {
 	assert.ok(Math.abs((r.local[0] as { x: number }).x - (959.5 + 100) / 1919) < 1e-9);
 });
 
-test('pushing off the edge facing the Mac crosses and grabs the keyboard', () => {
+test('pushing over the edge shared with the Mac crosses and grabs the keyboard', () => {
 	const a = setup();
 	a.center();
 	const r = a.handle([{ kind: 'move', dx: -2000, dy: 0 }]);
-	assert.ok(r.cross !== undefined && Math.abs(r.cross - 0.5) < 0.01);
+	assert.deepEqual(r.cross, { x: 1468, y: 439.5 });
 	assert.equal(r.grabKeyboard, true);
 	assert.equal(a.where, 'mac');
 	const m = a.handle([
@@ -55,12 +57,12 @@ test('the keyboard grab waits for keys held on the local keyboard', () => {
 	assert.equal(up.grabKeyboard, true);
 });
 
-test('the Mac sends it back: pointer one pixel inside, keyboard released', () => {
+test('the Mac sends it back: pointer at that spot here, keyboard released', () => {
 	const a = setup();
 	a.center();
 	a.handle([{ kind: 'move', dx: -2000, dy: 0 }]);
-	const r = a.comeBack(0);
-	assert.deepEqual(r.local, [{ kind: 'moveTo', x: 1 / 1919, y: 0 }]);
+	const r = a.comeBack({ x: 1471, y: 20 });
+	assert.deepEqual(r.local, [{ kind: 'moveTo', x: 1 / 1919, y: 120 / 1079 }]);
 	assert.equal(r.grabKeyboard, false);
 	assert.equal(a.where, 'local');
 });

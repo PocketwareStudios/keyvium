@@ -1,10 +1,10 @@
-// The Mac's side when the agent is authoritative: the pointer arrives over the edge facing the agent,
-// the agent's relative motion drives the Mac's cursor, and pushing back over that edge returns it.
+// The Mac's side when the agent is authoritative: the pointer arrives over a shared edge,
+// the agent's relative motion drives the Mac's cursor, and pushing back over a shared edge returns it.
 // Pure logic: the app turns injections into CGEvents (Sources/InputCapture/Injector.swift).
 import { evdevToMac } from './keys.ts';
-import { OPPOSITE, moveWithin, pointOnEdge } from './pointer.ts';
+import { move, onScreen } from './placement.ts';
 import type { AgentInput } from './protocol.ts';
-import type { Edge, Point, Screen } from './screens.ts';
+import type { Point, Rect } from './screens.ts';
 
 export type Injection =
 	| { kind: 'move'; x: number; y: number }
@@ -14,14 +14,14 @@ export type Injection =
 
 export interface ReceiveResult {
 	inject: Injection[];
-	/** The pointer went back to the agent, at this spot (0..1) along the edge. */
-	back?: number;
+	/** The pointer went back to the agent, to this point. */
+	back?: Point;
 }
 
 export class Receiver {
-	screens: Screen[] = [];
-	/** Where the agent's screen is, seen from the Mac. */
-	side: Edge = 'right';
+	screens: Rect[] = [];
+	/** The agent's screens, in the Mac's coordinates. */
+	agentScreens: Rect[] = [];
 	cmdAsCtrl = true;
 
 	active = false;
@@ -29,16 +29,10 @@ export class Receiver {
 	private keys = new Set<number>();
 	private buttons = new Set<number>();
 
-	/** The pointer arrives from the agent at `at` along the edge facing it. */
-	cross(at: number): Injection[] {
+	/** The pointer arrives from the agent at this point. */
+	cross(at: Point): Injection[] {
 		if (!this.screens.length) return [];
-		const p = pointOnEdge(this.screens, this.side, at);
-		// One pixel inside, so the first move back towards the agent is what returns it.
-		const inward = OPPOSITE[this.side];
-		this.pos = {
-			x: p.x + (inward === 'right' ? 1 : inward === 'left' ? -1 : 0),
-			y: p.y + (inward === 'bottom' ? 1 : inward === 'top' ? -1 : 0)
-		};
+		this.pos = onScreen(this.screens, at);
 		this.active = true;
 		return [{ kind: 'move', ...this.pos }];
 	}
@@ -49,12 +43,12 @@ export class Receiver {
 		for (const ev of events) {
 			switch (ev[0]) {
 				case 'r': {
-					const moved = moveWithin(this.screens, this.pos, ev[1], ev[2]);
+					const moved = move(this.screens, this.agentScreens, this.pos, ev[1], ev[2]);
 					this.pos = moved.point;
 					inject.push({ kind: 'move', ...this.pos });
-					if (moved.pushed === this.side && !this.buttons.size) {
+					if (moved.cross && !this.buttons.size) {
 						inject.push(...this.release());
-						return { inject, back: moved.at ?? 0.5 };
+						return { inject, back: moved.cross };
 					}
 					break;
 				}

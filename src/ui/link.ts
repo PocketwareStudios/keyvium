@@ -15,6 +15,7 @@ import {
 	type MacMessage,
 	type Role
 } from '../core/protocol.ts';
+import { rectsIn } from '../core/placement.ts';
 import { SecureChannel, isKeyFrame, type Primitives } from '../core/secure.ts';
 
 export interface Agent {
@@ -139,9 +140,9 @@ export class Link {
 				clearTimeout(timer);
 				this.socket = socket;
 				this.channel = channel;
-				this.agent = { name, address: socket.remoteAddress, desktop: msg.desktop };
+				this.agent = { name, address: socket.remoteAddress, desktop: clean(msg.desktop) };
+				this.on.agent(this.agent); // first: the placement in the role depends on its screens
 				this.send({ t: 'welcome', name: 'Mac', ...this.role() });
-				this.on.agent(this.agent);
 				return;
 			}
 			if (this.socket !== socket) return;
@@ -149,7 +150,7 @@ export class Link {
 			if (msg.t === 'ping') return this.send({ t: 'ping' });
 			if (msg.t === 'desktop') {
 				if (validDesktop(msg.desktop) && this.agent) {
-					this.agent = { ...this.agent, desktop: msg.desktop };
+					this.agent = { ...this.agent, desktop: clean(msg.desktop) };
 					this.on.agent(this.agent);
 				}
 				return;
@@ -167,7 +168,9 @@ export class Link {
 	}
 }
 
+const clean = (d: Desktop): Desktop => ({ width: d.width, height: d.height, monitors: rectsIn(d.monitors) });
+
 function validDesktop(d: unknown): d is Desktop {
 	const x = d as Desktop;
-	return !!x && Number.isFinite(x.width) && Number.isFinite(x.height) && x.width >= 100 && x.height >= 100 && x.width < 100000 && x.height < 100000;
+	return !!x && rectsIn(x.monitors).length > 0 && Number.isFinite(x.width) && Number.isFinite(x.height) && x.width >= 100 && x.height >= 100 && x.width < 100000 && x.height < 100000;
 }

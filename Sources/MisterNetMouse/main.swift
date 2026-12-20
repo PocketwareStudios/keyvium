@@ -16,6 +16,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 	private let host = SvelteHost()
 	private let tap = InputTap()
 	private let injector = Injector()
+	private let map = ScreenMap()
 
 	/// Keeps App Nap from slowing the hidden app down: the agent drops a Mac that answers late.
 	/// The Mac may still sleep.
@@ -24,7 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 	func applicationDidFinishLaunching(_ notification: Notification) {
 		window = NSWindow(
-			contentRect: NSRect(x: 0, y: 0, width: 480, height: 640),
+			contentRect: NSRect(x: 0, y: 0, width: 500, height: 820),
 			styleMask: [.titled, .closable, .miniaturizable, .resizable],
 			backing: .buffered, defer: false)
 		window.title = "Mister Net Mouse"
@@ -113,6 +114,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 		// setStatus(text): the first line of the menu bar menu, e.g. "Pointer on ubuntu-imac".
 		let statusLine = self.statusLine
 		let setStatus: @convention(block) (String) -> Void = { text in statusLine.title = text }
+		// setMap(map): what the map of the screens shows; __mnmMapDrag(x, y, magnet, done) while dragging.
+		let setMap: @convention(block) ([String: Any]) -> Void = { [weak self] content in
+			guard let self else { return }
+			self.map.content = ScreenMap.Content(content)
+			// Svelte may still be putting its elements in place.
+			DispatchQueue.main.async { self.map.attach(in: self.host.view) }
+		}
+		native.setObject(CommandLine.arguments.contains("--snapshot"), forKeyedSubscript: "picture" as NSString)
+		native.setObject(setMap, forKeyedSubscript: "setMap" as NSString)
+		map.onDrag = { [weak context] x, y, magnet, done in
+			context?.objectForKeyedSubscript("__mnmMapDrag")?.call(withArguments: [x, y, magnet, done])
+		}
 		// setTray(on): the menu bar item.
 		let setTray: @convention(block) (Bool) -> Void = { [weak self] on in self?.statusItem.isVisible = on }
 		native.setObject(setTray, forKeyedSubscript: "setTray" as NSString)
