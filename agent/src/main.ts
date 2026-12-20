@@ -12,7 +12,7 @@
 // and can set the Mac's address and the code too: without them the agent waits.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir, hostname } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { OPPOSITE } from '../../src/core/pointer.ts';
 import {
@@ -37,6 +37,7 @@ import { ControlServer, controlPath, serverAddress, type AgentState } from './co
 import { followGnomeMouse, mouseDpi } from './gnome-mouse.ts';
 import { nodeCrypto } from './node-crypto.ts';
 import { boundingDesktop, queryMonitors, type LogicalMonitor } from './display.ts';
+import { Tray } from './tray.ts';
 import { Uinput, findHelper, type Button } from './uinput.ts';
 
 const RECONNECT_MS = 2000;
@@ -47,6 +48,8 @@ const FALLBACK_MONITORS: LogicalMonitor[] = [{ connector: '?', x: 0, y: 0, width
 interface Config {
 	server?: string;
 	code?: string;
+	/** The top-bar icon; on unless turned off. */
+	tray?: boolean;
 }
 
 const configDir = join(process.env.XDG_CONFIG_HOME ?? join(homedir(), '.config'), 'mister-net-mouse');
@@ -78,11 +81,18 @@ const state: AgentState = {
 	pointer: 'here',
 	settings: null,
 	desktop: null,
+	tray: config.tray !== false,
 	devices: [],
 	log: []
 };
 const control = new ControlServer(controlPath(), () => state, {
 	set: (patch) => send({ t: 'set', ...settingsIn(patch) }),
+	tray: (on) => {
+		config.tray = state.tray = on;
+		saveConfig();
+		tray.show(on);
+		control.changed();
+	},
 	connect: (server, code) => {
 		if (server) config.server = serverAddress(server);
 		if (code) config.code = code;
@@ -113,6 +123,7 @@ if (!helper) {
 	console.error('build/mnm-uinput is missing: run linux/build.sh (or set MNM_UINPUT)');
 	process.exit(1);
 }
+const tray = new Tray(join(dirname(helper), '../linux/ui/tray.js'));
 let ui: Uinput;
 try {
 	ui = await Uinput.start(helper);
@@ -476,11 +487,12 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
 		// Never hang on the way out: the helpers' grabs end with this process anyway.
 		setTimeout(() => process.exit(0), 1000).unref();
 		releaseAll();
+		tray.show(false);
 		control.close();
 		capture?.close();
 		void ui.close().then(() => process.exit(0));
 	});
 }
 
-control.listen();
+control.listen(() => tray.show(state.tray));
 connect();

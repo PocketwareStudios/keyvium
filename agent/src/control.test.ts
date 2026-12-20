@@ -12,10 +12,11 @@ import { ControlServer, serverAddress, type AgentState } from './control.ts';
 test('the window gets the state, then every change, and its commands arrive', async () => {
 	const dir = mkdtempSync(join(tmpdir(), 'mnm-'));
 	const path = join(dir, 's');
-	const state: AgentState = { server: '', paired: false, connected: false, problem: '', pointer: 'here', settings: null, desktop: null, devices: [], log: [] };
+	const state: AgentState = { server: '', paired: false, connected: false, problem: '', pointer: 'here', settings: null, desktop: null, tray: true, devices: [], log: [] };
 	const got: unknown[] = [];
 	const server = new ControlServer(path, () => state, {
 		set: (p) => got.push(settingsIn(p)),
+		tray: (on) => got.push(on),
 		connect: (s, c) => {
 			got.push([s, c]);
 			state.connected = true;
@@ -30,10 +31,10 @@ test('the window gets the state, then every change, and its commands arrive', as
 	const [first] = await once(lines, 'line');
 	assert.equal(JSON.parse(first).connected, false);
 	assert.equal(statSync(path).mode & 0o777, 0o600);
-	client.write('nonsense\n{"t":"set","side":"left","clip":"yes","authority":"me"}\n{"t":"connect","server":" ws://mac:1 ","code":""}\n');
+	client.write('nonsense\n{"t":"set","side":"left","clip":"yes","authority":"me"}\n{"t":"tray","on":false}\n{"t":"connect","server":" ws://mac:1 ","code":""}\n');
 	const [second] = await once(lines, 'line');
 	assert.equal(JSON.parse(second).connected, true);
-	assert.deepEqual(got, [{ side: 'left' }, ['ws://mac:1', undefined]]);
+	assert.deepEqual(got, [{ side: 'left' }, false, ['ws://mac:1', undefined]]);
 	client.destroy();
 	server.close();
 	rmSync(dir, { recursive: true });

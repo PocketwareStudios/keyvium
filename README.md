@@ -81,6 +81,12 @@ all part of Ubuntu Desktop. The agent does the work and runs without it; the win
 through `$XDG_RUNTIME_DIR/mister-net-mouse.sock` (`agent/src/control.ts`). The Mac app keeps the
 settings, so they can only be changed while it is connected.
 
+### Menu bar and top bar
+
+"Show in the menu bar" (Mac) and "Show in the top bar" (Ubuntu) are separate settings, on by default.
+On Ubuntu the agent runs the icon (`linux/ui/tray.js`, a StatusNotifierItem), so it stays when the
+window is closed. With the Mac's hidden, opening the app again shows the window and ⌘Q there quits.
+
 ### Icon
 
 `icon/icon.svg` is the drawing. Ubuntu uses it as is (`linux/install-ui.sh`); `icon/build.sh` makes

@@ -2,6 +2,7 @@
 // object per line. The agent sends its state on connection and at every change; the window
 // (linux/ui/main.js) sends:
 //   {"t":"set", "authority"|"side"|"clip"|"cmdAsCtrl": …}   a setting, passed on to the Mac
+//   {"t":"tray", "on": true|false}                          this computer's top-bar icon
 //   {"t":"connect", "server"?: "ws://…", "code"?: "…"}      save and connect again
 // The pairing code goes in, never out: the state only says whether there is one.
 import { chmodSync, rmSync } from 'node:fs';
@@ -21,6 +22,8 @@ export interface AgentState {
 	/** The Mac's settings; null until the first connection. */
 	settings: Required<Role> | null;
 	desktop: Desktop | null;
+	/** The top-bar icon is on. */
+	tray: boolean;
 	/** Real mice and keyboards, when this machine shares them. */
 	devices: { node: string; kind: string; name: string }[];
 	/** Newest first. */
@@ -29,6 +32,7 @@ export interface AgentState {
 
 export interface ControlEvents {
 	set(patch: Record<string, unknown>): void;
+	tray(on: boolean): void;
 	connect(server: string | undefined, code: string | undefined): void;
 }
 
@@ -67,6 +71,7 @@ export class ControlServer {
 						continue;
 					}
 					if (m?.t === 'set') on.set(m);
+					else if (m?.t === 'tray') on.tray(m.on === true);
 					else if (m?.t === 'connect') on.connect(text(m.server), text(m.code));
 				}
 			});
@@ -74,9 +79,12 @@ export class ControlServer {
 		this.server.on('error', (e) => console.error(`no window control: ${e.message}`));
 	}
 
-	listen() {
+	listen(ready?: () => void) {
 		rmSync(this.path, { force: true }); // left by an agent that was killed
-		this.server.listen(this.path, () => chmodSync(this.path, 0o600));
+		this.server.listen(this.path, () => {
+			chmodSync(this.path, 0o600);
+			ready?.();
+		});
 	}
 
 	/** Sends the state, once for changes made together. */

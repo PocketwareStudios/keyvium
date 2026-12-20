@@ -32,6 +32,10 @@ interface NativeInput {
 	inject(kind: 'move' | 'button' | 'scroll' | 'key', a: number, b: number): void;
 	/** The status line at the top of the menu bar menu. */
 	setStatus(text: string): void;
+	/** Shows or hides the menu bar item. */
+	setTray(on: boolean): void;
+	/** A dropdown menu under the pointer; use `pick`. */
+	showMenu(titles: string[], selected: number): void;
 	/** The pasteboard's text, "" when it holds none. */
 	clipboard(): string;
 	setClipboard(text: string): void;
@@ -42,6 +46,7 @@ declare global {
 	var __mnm: NativeInput | undefined;
 	var __mnmEvents: ((batch: InputEvent[]) => void) | undefined;
 	var __mnmScreensChanged: (() => void) | undefined;
+	var __mnmPicked: ((index: number) => void) | undefined;
 }
 
 /** Stand-in when the bundle runs without the host (e.g. a future Linux UI): nothing is captured. */
@@ -55,6 +60,8 @@ const absent: NativeInput = {
 	heartbeat: () => {},
 	inject: () => {},
 	setStatus: () => {},
+	setTray: () => {},
+	showMenu: () => {},
 	clipboard: () => '',
 	setClipboard: () => {}
 };
@@ -84,6 +91,12 @@ export function primitives(): Primitives | null {
 /** A new pairing code (the host's secure random generator). */
 export function newCode(): string {
 	return native.crypto?.newCode() ?? '';
+}
+
+/** Opens a dropdown under the pointer; `picked` gets the index of the choice, if one is made. */
+export function pick(titles: string[], selected: number, picked: (index: number) => void) {
+	globalThis.__mnmPicked = picked;
+	native.showMenu(titles, selected);
 }
 
 export function onInput(fn: (batch: InputEvent[]) => void) {

@@ -7,7 +7,7 @@
 	import { outerEdgeAt, screenAt, type Edge, type Screen } from '../core/screens.ts';
 	import { DEFAULT_CONFIG, Switcher, type SwitchResult } from '../core/switcher.ts';
 	import { strongCode } from '../core/secure.ts';
-	import { native, newCode, onInput, onScreensChanged, primitives } from './host.ts';
+	import { native, newCode, onInput, onScreensChanged, pick, primitives } from './host.ts';
 	import { Link, type Agent } from './link.ts';
 
 	const LOG_SIZE = 30;
@@ -19,12 +19,16 @@
 	let cmdAsCtrl = $state<boolean>(saved.cmdAsCtrl ?? DEFAULT_CONFIG.cmdAsCtrl);
 	let authority = $state<Authority>(saved.authority === 'agent' ? 'agent' : 'mac');
 	let shareClip = $state<boolean>(saved.clip ?? true);
+	let tray = $state<boolean>(saved.tray ?? true);
+	/** The agent's name, kept for when it is away. */
+	let agentName = $state<string>(saved.agentName ?? 'Ubuntu');
 	// The pairing code is the key to the encrypted link: a stored code from before encryption (6 digits)
 	// is replaced by a strong one.
 	const storedCode = localStorage.getItem('mnm.code') ?? '';
 	let code = $state<string>(strongCode(storedCode) ? storedCode : newCode());
 	$effect(() => {
-		localStorage.setItem('mnm.settings', JSON.stringify({ side, cmdAsCtrl, authority, clip: shareClip }));
+		localStorage.setItem('mnm.settings', JSON.stringify({ side, cmdAsCtrl, authority, clip: shareClip, tray, agentName }));
+		native.setTray(tray);
 		localStorage.setItem('mnm.code', code);
 		switcher.config.side = side;
 		switcher.config.cmdAsCtrl = cmdAsCtrl;
@@ -71,6 +75,7 @@
 		message: (m) => fromAgent(m),
 		agent: (a) => {
 			agent = a;
+			if (a) agentName = a.name;
 			clip.last = null; // a new agent has its own clipboard
 			switcher.desktop = authority === 'mac' ? (a?.desktop ?? null) : null;
 			if (!a && receiver.active) {
@@ -266,6 +271,13 @@
 		);
 	});
 
+	/** The computers whose mouse and keyboard can be shared. */
+	const computers = $derived<{ id: Authority; name: string }[]>([
+		{ id: 'mac', name: 'This Mac' },
+		{ id: 'agent', name: agentName }
+	]);
+	const owner = $derived(computers.findIndex((c) => c.id === authority));
+
 	const screen = $derived(screenAt(screens, pointer));
 	const edge = $derived(outerEdgeAt(screens, pointer));
 	const sideLabel: Record<Edge, string> = { left: 'Left', right: 'Right', top: 'Above', bottom: 'Below' };
@@ -338,10 +350,10 @@
 	</box>
 
 	<box gap={6}>
-		<text weight="semibold">Who owns the mouse and keyboard</text>
+		<text weight="semibold">Mouse and keyboard to share</text>
 		<box direction="row" gap={6}>
-			<button disabled={authority === 'mac'} onclick={() => (authority = 'mac')}>This Mac</button>
-			<button disabled={authority === 'agent'} onclick={() => (authority = 'agent')}>{agent?.name ?? 'Ubuntu'}</button>
+			<button onclick={() => pick(computers.map((c) => c.name), owner, (i) => (authority = computers[i].id))}
+				>{computers[owner].name}  ▾</button>
 		</box>
 	</box>
 
@@ -359,6 +371,10 @@
 		<box direction="row" gap={8} align="center">
 			<toggle checked={shareClip} onchange={(e) => (shareClip = e.currentTarget.checked)} />
 			<text>Share the clipboard: copied text follows the pointer to the other computer</text>
+		</box>
+		<box direction="row" gap={8} align="center">
+			<toggle checked={tray} onchange={(e) => (tray = e.currentTarget.checked)} />
+			<text>Show in the menu bar{tray ? '' : ' (hidden: open the app again to see this window, ⌘Q quits)'}</text>
 		</box>
 		<box direction="row" gap={8} align="center">
 			<toggle checked={capturing} disabled={!trusted} onchange={(e) => setCapture(e.currentTarget.checked)} />

@@ -8,52 +8,10 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk?version=4.0';
 import System from 'system';
+import { AgentLine, macName } from './agent-line.js';
 
 const APP_ID = 'com.pocketwarestudios.MisterNetMouse';
 const SERVICE = 'mister-net-mouse-agent.service';
-const SOCKET = GLib.build_filenamev([GLib.get_user_runtime_dir(), 'mister-net-mouse.sock']);
-
-Gio._promisify(Gio.SocketClient.prototype, 'connect_async', 'connect_finish');
-Gio._promisify(Gio.DataInputStream.prototype, 'read_line_async', 'read_line_finish_utf8');
-
-/** The agent's socket: calls onState(state), or onState(null) while the agent isn't running. */
-class AgentLine {
-	constructor(onState) {
-		this.onState = onState;
-		this.out = null;
-		this.run();
-	}
-
-	async run() {
-		try {
-			const connection = await new Gio.SocketClient().connect_async(Gio.UnixSocketAddress.new(SOCKET), null);
-			this.connection = connection; // kept: collecting it would close the socket
-			this.out = connection.get_output_stream();
-			const input = new Gio.DataInputStream({ base_stream: connection.get_input_stream() });
-			for (;;) {
-				const [line] = await input.read_line_async(GLib.PRIORITY_DEFAULT, null);
-				if (line === null) break;
-				this.onState(JSON.parse(line));
-			}
-		} catch (e) {
-			if (!(e instanceof GLib.Error)) logError(e);
-		}
-		this.out = null;
-		this.onState(null);
-		GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1000, () => {
-			this.run();
-			return GLib.SOURCE_REMOVE;
-		});
-	}
-
-	send(message) {
-		try {
-			this.out?.write_all(new TextEncoder().encode(JSON.stringify(message) + '\n'), null);
-		} catch (e) {
-			logError(e);
-		}
-	}
-}
 
 const OPPOSITE = { left: 'right', right: 'left', top: 'bottom', bottom: 'top' };
 const PLACES = [['left', 'Left'], ['right', 'Right'], ['top', 'Above'], ['bottom', 'Below']];
@@ -69,6 +27,33 @@ function choiceRow(title, subtitle, choices, onPick) {
 	});
 	row.add_suffix(group);
 	return { row, show: (name) => group.set_active_name((shown = name)) };
+}
+
+/** A dropdown row; show(ids, names, id) sets the list and the choice. */
+function dropdownRow(title, subtitle, onPick) {
+	const row = new Adw.ComboRow({ title, subtitle });
+	let ids = [];
+	let listed = '';
+	let shown = null;
+	row.connect('notify::selected', () => {
+		const id = ids[row.selected];
+		if (listed && id && id !== shown) onPick((shown = id));
+	});
+	return {
+		row,
+		show(computers, id) {
+			const key = JSON.stringify(computers);
+			if (key !== listed) {
+				listed = ''; // a new list moves the selection by itself: not a pick
+				ids = computers.map((c) => c.id);
+				row.model = Gtk.StringList.new(computers.map((c) => c.name));
+				row.selected = ids.indexOf(id);
+				listed = key;
+			}
+			shown = id;
+			row.selected = ids.indexOf(id);
+		}
+	};
 }
 
 function switchRow(title, subtitle, onPick) {
@@ -97,12 +82,17 @@ function build(app) {
 
 	// Settings
 	const host = GLib.get_host_name();
-	const owner = choiceRow('Mouse and keyboard to share', 'The other computer receives them', [['agent', host], ['mac', 'Mac']], (authority) => set({ authority }));
+	const owner = dropdownRow('Mouse and keyboard to share', 'The other computer receives them', (authority) => set({ authority }));
 	const place = choiceRow('Where the Mac is', 'Seen from this screen', PLACES, (side) => set({ side: OPPOSITE[side] }));
 	const clip = switchRow('Share the clipboard', 'Copied text follows the pointer', (on) => set({ clip: on }));
 	const swap = switchRow('Swap ⌘ and Ctrl', 'Ctrl+C here works as ⌘C on the Mac, and the other way', (on) => set({ cmdAsCtrl: on }));
 	const settings = new Adw.PreferencesGroup({ title: 'Sharing' });
 	for (const s of [owner, place, clip, swap]) settings.add(s.row);
+
+	// This computer only
+	const tray = switchRow('Show in the top bar', 'Where the pointer is, and a way back to this window', (on) => line.send({ t: 'tray', on }));
+	const local = new Adw.PreferencesGroup({ title: 'This computer' });
+	local.add(tray.row);
 
 	// Connection
 	const server = new Adw.EntryRow({ title: 'Mac address', show_apply_button: true });
@@ -124,7 +114,7 @@ function build(app) {
 	logGroup.add(logRow);
 
 	const page = new Adw.PreferencesPage();
-	for (const g of [statusGroup, settings, connection, logGroup]) page.add(g);
+	for (const g of [statusGroup, settings, local, connection, logGroup]) page.add(g);
 	const view = new Adw.ToolbarView({ content: page });
 	view.add_top_bar(new Adw.HeaderBar());
 	const window = new Adw.ApplicationWindow({ application: app, title: 'Mister Net Mouse', default_width: 600, default_height: 740, content: view });
@@ -138,17 +128,18 @@ function build(app) {
 		icon.css_classes = [style];
 		start.visible = !s;
 		settings.sensitive = !!s?.connected && !!s.settings;
-		connection.sensitive = !!s;
+		connection.sensitive = local.sensitive = !!s;
 		if (!s) {
 			devices.visible = false;
 			return;
 		}
 		if (s.settings) {
-			owner.show(s.settings.authority);
+			owner.show([{ id: 'agent', name: host }, { id: 'mac', name: macName(s) }], s.settings.authority);
 			place.show(OPPOSITE[s.settings.side]);
 			clip.show(s.settings.clip);
 			swap.show(s.settings.cmdAsCtrl);
 		}
+		tray.show(s.tray);
 		devices.visible = s.connected && s.settings?.authority === 'agent';
 		devices.subtitle = s.devices.map((d) => d.name).join('\n') || 'None readable: run linux/setup-capture.sh once';
 		// Not while it is being typed in.

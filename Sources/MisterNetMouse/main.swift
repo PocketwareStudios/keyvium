@@ -32,6 +32,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 		window.center()
 		window.contentView = host.view
 		installStatusItem()
+		installShortcuts()
 
 		installBridge()
 		guard let url = Self.bundleURL() else { fatalError("app.js not found: run ./run.sh (or set MNM_JS)") }
@@ -76,6 +77,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 		statusItem.menu = menu
 	}
 
+	/// Without a Dock icon this menu is never seen, but its shortcuts work in the window: the way to quit
+	/// when the menu bar item is hidden.
+	private func installShortcuts() {
+		guard NSApp.mainMenu == nil else { return }
+		let menu = NSMenu()
+		menu.addItem(NSMenuItem(title: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w"))
+		menu.addItem(NSMenuItem(title: "Quit Mister Net Mouse", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+		let item = NSMenuItem()
+		item.submenu = menu
+		NSApp.mainMenu = NSMenu()
+		NSApp.mainMenu?.addItem(item)
+	}
+
+	/// The dropdown's choice, once its menu closes.
+	@objc private func picked(_ item: NSMenuItem) {
+		host.runtime.context.objectForKeyedSubscript("__mnmPicked")?.call(withArguments: [item.tag])
+	}
+
 	/// `__mnm` for src/ui/host.ts, and the calls back into it.
 	private func installBridge() {
 		let context = host.runtime.context
@@ -94,6 +113,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 		// setStatus(text): the first line of the menu bar menu, e.g. "Pointer on ubuntu-imac".
 		let statusLine = self.statusLine
 		let setStatus: @convention(block) (String) -> Void = { text in statusLine.title = text }
+		// setTray(on): the menu bar item.
+		let setTray: @convention(block) (Bool) -> Void = { [weak self] on in self?.statusItem.isVisible = on }
+		native.setObject(setTray, forKeyedSubscript: "setTray" as NSString)
+		// showMenu(titles, selected): a dropdown under the pointer; __mnmPicked(index) if one is chosen.
+		let showMenu: @convention(block) ([String], Int) -> Void = { [weak self] titles, selected in
+			// Later: the menu runs its own event loop, which must not happen inside a call from JS.
+			DispatchQueue.main.async {
+				guard let self else { return }
+				let menu = NSMenu()
+				for (i, title) in titles.enumerated() {
+					let item = NSMenuItem(title: title, action: #selector(self.picked(_:)), keyEquivalent: "")
+					item.target = self
+					item.tag = i
+					item.state = i == selected ? .on : .off
+					menu.addItem(item)
+				}
+				menu.popUp(positioning: menu.item(withTag: selected), at: NSEvent.mouseLocation, in: nil)
+			}
+		}
+		native.setObject(showMenu, forKeyedSubscript: "showMenu" as NSString)
 		// inject(kind, a, b): "move" x y · "button" n down(0/1) · "scroll" dy dx · "key" code state(0 up, 1 down, 2 held)
 		let injector = self.injector
 		let inject: @convention(block) (String, Double, Double) -> Void = { kind, a, b in
