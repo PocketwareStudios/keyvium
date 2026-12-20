@@ -16,6 +16,9 @@ export function findHelper(): string | undefined {
 	}
 }
 
+/** linux/setup-mac-keyboard.sh puts it there: keyd then gives an Apple keyboard the Mac's shortcuts. */
+const KEY_MAP = '/etc/keyd/keyvium.conf';
+
 export const ABS_MAX = 65535;
 
 export type Button = 0 | 1 | 2 | 3 | 4; // left, right, middle, back, forward
@@ -37,7 +40,7 @@ export class Uinput {
 
 	/** Starts the helper and waits for its devices. */
 	static start(helper: string): Promise<Uinput> {
-		const child = spawn(helper, [], { stdio: ['pipe', 'pipe', 'pipe'] });
+		const child = spawn(helper, existsSync(KEY_MAP) ? ['--key-map'] : [], { stdio: ['pipe', 'pipe', 'pipe'] });
 		let stderr = '';
 		child.stderr.on('data', (d) => (stderr += d));
 		return new Promise((resolve, reject) => {
@@ -81,6 +84,11 @@ export class Uinput {
 	/** In 1/120 notches; positive scrolls up / right. */
 	wheel(dy: number, dx = 0) {
 		this.send(`w ${Math.round(dy)} ${Math.round(dx)}`);
+	}
+
+	/** Pauses keyd's key map, so the Mac gets the keys as they are on the keyboard. */
+	pauseKeyMap(on: boolean) {
+		this.send(`p ${on ? 1 : 0}`);
 	}
 
 	close(): Promise<void> {

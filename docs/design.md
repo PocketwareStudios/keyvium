@@ -13,7 +13,7 @@ keeps the settings; the Ubuntu agent connects to it.
 | `Sources/InputCapture/` | Swift: event tap, event posting, displays, CryptoKit primitives. |
 | `Sources/Keyvium/` | The Mac app: hosts the Svelte bundle, menu bar item, the map view. |
 | `agent/` | The Ubuntu agent, TypeScript compiled to JavaScript by `deploy.sh`. |
-| `linux/` | C helpers (`uinput.c` makes virtual devices, `capture.c` reads and grabs real ones), udev rules, setup scripts, systemd user service, and the GTK window and top-bar icon in GJS (`ui/`). |
+| `linux/` | C helpers (`uinput.c` makes virtual devices, `capture.c` reads and grabs real ones), udev rules, setup scripts, the keyd map for an Apple keyboard (`mac-keyboard/`), systemd user service, and the GTK window and top-bar icon in GJS (`ui/`). |
 
 ## Placing the screens
 
@@ -44,7 +44,18 @@ When the pointer crosses, the keyboard is grabbed too.
 The grabs end when the connection closes, when the agent stops, when the helper hears nothing for 2
 seconds, and on Ctrl+Alt+Super+Esc.
 
+A mouse is grabbed only once its buttons are up. GNOME has seen the press by then, and grabbed it would
+never see the release: it would ignore that button on every mouse from then on.
+
 The InputCapture portal with libei would be the Wayland way to do this; it is a possible later step.
+
+### An Apple keyboard with Mac shortcuts
+
+`setup-mac-keyboard.sh` has keyd turn ⌘C into Ctrl+Insert and so on, for one keyboard. keyd takes the real
+keyboard, so the agent reads keyd's virtual one, after translation. That would be wrong for the Mac. So
+whenever the agent grabs the keyboard it also pauses the map, with a key on a virtual device that only
+keyd reads ("Keyvium key map switch", in the same keyd file so that they share their state). keyd's own
+command would need the `keyd` group, whose members can run commands as root.
 
 ## The Mac
 

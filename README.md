@@ -83,6 +83,32 @@ code from the Mac's window.
 > After `setup-capture.sh`, any program run by the desktop user can read the keyboard, as with membership
 > of the `input` group. The script's first lines say how to undo it.
 
+### Mac shortcuts on an Apple keyboard (optional)
+
+With a wired Apple keyboard (A1243) plugged into the Ubuntu computer:
+
+```sh
+~/.local/share/keyvium/linux/setup-mac-keyboard.sh
+```
+
+It installs [keyd](https://github.com/rvaiya/keyd) with a map for that keyboard only:
+
+| Keys | On Ubuntu |
+| --- | --- |
+| ⌘C, ⌘V | Copy and paste, in the terminal too |
+| ⌘ and another key or a click | The same with Ctrl |
+| ⌘← ⌘→, ⌘↑ ⌘↓ | Start and end of the line, of the document |
+| ⌥← ⌥→ | By word |
+| ⌘Tab, ⌘Q, ⌘H, ⌘M | Switch apps, close the window, hide it |
+| ⌘Space | Activities |
+| ⇧⌘3, ⇧⌘4 | Screenshot |
+| ⌃⌘Q, ⌃⌘Space | Lock the screen, next keyboard layout |
+
+The Ctrl key stays Ctrl. The map pauses while the pointer is on the Mac. Ubuntu's terminal then pastes with
+Shift+Insert instead of Ctrl+Shift+V; VS Code's terminal needs `shift+insert` bound to
+`workbench.action.terminal.paste` and `ctrl+insert` to `workbench.action.terminal.copySelection`.
+If the keyboard ever gets stuck, Backspace+Escape+Enter stops keyd.
+
 ## Use it
 
 - The **blue edge** in the map is where the pointer goes over. The rest of each edge stops it.
@@ -103,6 +129,8 @@ code from the Mac's window.
 - **The Mac:** `~/Library/Logs/Keyvium.log`
 - **Ubuntu:** `journalctl --user -u keyvium-agent`, and `linux/node.sh agent/agent/src/spike.js --verify`
   tests the virtual mouse and keyboard.
+- **Mac shortcuts on Ubuntu:** `journalctl -u keyd` should list the Apple keyboard and the "Keyvium key map
+  switch" as `match`.
 - **"needs protocol…":** the two sides are different versions. Run `./run.sh` and `agent/deploy.sh <ssh-host>`,
   then `systemctl --user restart keyvium-agent` on Ubuntu.
 

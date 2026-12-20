@@ -40,6 +40,8 @@ struct device {
 	int fd;
 	char node[300];
 	int mouse, keyboard, hires, grabbed;
+	int waiting; // a mouse to grab once its buttons are up
+	int refused; // another program (keyd) has it grabbed: said once
 	int dx, dy, wheel, hwheel, hires_wheel, hires_hwheel;
 };
 
@@ -53,11 +55,31 @@ static long long now_ms(void) {
 	return (long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
 }
 
+static int button_held(int fd) {
+	unsigned long key[BITS(KEY_MAX + 1)] = {0};
+	if (ioctl(fd, EVIOCGKEY(sizeof key), key) < 0) return 0;
+	for (int b = BTN_LEFT; b <= BTN_TASK; b++)
+		if (TEST(b, key)) return 1;
+	return 0;
+}
+
 static void set_grab(struct device *d) {
 	int want = (d->mouse && want_mouse) || (d->keyboard && want_keyboard);
+	d->waiting = 0;
 	if (want == d->grabbed) return;
-	if (ioctl(d->fd, EVIOCGRAB, want ? (void *)1 : (void *)0) == 0) d->grabbed = want;
-	else fprintf(stderr, "keyvium-capture: grab %s: %s\n", d->node, strerror(errno));
+	// GNOME saw the press. Grabbed now, it would never see the release, and would ignore that button
+	// on every mouse from then on.
+	if (want && d->mouse && button_held(d->fd)) {
+		d->waiting = 1;
+		return;
+	}
+	if (ioctl(d->fd, EVIOCGRAB, want ? (void *)1 : (void *)0) == 0) {
+		d->grabbed = want;
+		d->refused = 0;
+	} else if (!d->refused) {
+		d->refused = 1;
+		fprintf(stderr, "keyvium-capture: grab %s: %s\n", d->node, strerror(errno));
+	}
 }
 
 static void grab_all(void) {
@@ -199,6 +221,8 @@ int main(void) {
 		for (int i = n - 1; i >= 0; i--) {
 			if (i < count && (fds[i + 1].revents & (POLLIN | POLLERR | POLLHUP))) read_device(i);
 		}
+		for (int i = 0; i < count; i++)
+			if (devices[i].waiting) set_grab(&devices[i]);
 		fflush(stdout);
 
 		long long t = now_ms();

@@ -218,6 +218,16 @@ function onCaptured(e: Captured) {
 	run(authority.handle([e]));
 }
 
+let keyboardsGrabbed = false;
+
+function grabKeyboards(on: boolean) {
+	keyboardsGrabbed = on;
+	capture?.grabKeyboards(on);
+	ui.pauseKeyMap(on);
+}
+// Again once keyd has found the new switch, in case an earlier agent died with the map paused.
+setTimeout(() => ui.pauseKeyMap(keyboardsGrabbed), 2000);
+
 /** Carries out what the authority logic decided. */
 function run(r: AuthorityResult) {
 	for (const l of r.local) {
@@ -240,7 +250,7 @@ function run(r: AuthorityResult) {
 			setImmediate(flush);
 		}
 	}
-	if (r.grabKeyboard !== undefined) capture?.grabKeyboards(r.grabKeyboard);
+	if (r.grabKeyboard !== undefined) grabKeyboards(r.grabKeyboard);
 	if (r.released) {
 		flush();
 		send({ t: 'released' });
@@ -326,7 +336,7 @@ function setRole(settings: Settings) {
 function stopAuthority() {
 	const r = authority.forceLocal();
 	if (capture) {
-		capture.grabKeyboards(false);
+		grabKeyboards(false);
 		capture.grabMice(false);
 	}
 	for (const l of r.local) if (l.kind === 'moveTo') ui.moveTo(l.x, l.y);
