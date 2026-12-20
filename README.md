@@ -81,6 +81,11 @@ all part of Ubuntu Desktop. The agent does the work and runs without it; the win
 through `$XDG_RUNTIME_DIR/mister-net-mouse.sock` (`agent/src/control.ts`). The Mac app keeps the
 settings, so they can only be changed while it is connected.
 
+### Icon
+
+`icon/icon.svg` is the drawing. Ubuntu uses it as is (`linux/install-ui.sh`); `icon/build.sh` makes
+`macos/AppIcon.icns` from it, to run again after a change.
+
 ### Lost connections
 
 The agent pings every second and the Mac answers. The agent drops a Mac silent for 5 s (giving the

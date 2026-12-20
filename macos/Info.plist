@@ -8,6 +8,8 @@
 	<string>Mister Net Mouse</string>
 	<key>CFBundleDisplayName</key>
 	<string>Mister Net Mouse</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
 	<key>CFBundleExecutable</key>
 	<string>MisterNetMouse</string>
 	<key>CFBundlePackageType</key>
