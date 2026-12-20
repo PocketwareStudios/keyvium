@@ -43,8 +43,8 @@ cd keyvium
 macos/install-login.sh       # optional: copy to ~/Applications and start at login
 ```
 
-Turn on **Keyvium** in System Settings › Privacy & Security › Accessibility; it starts by itself once
-that is on. The build is signed with your Apple Development certificate if you have one, which keeps the
+Turn on **Keyvium** in System Settings › Privacy & Security › Accessibility (some macOS 27 versions call
+it Device Control and Data Access); it starts by itself once that is on. The build is signed with your Apple Development certificate if you have one, which keeps the
 permission across rebuilds. Without one, you grant it again after each build.
 
 ## Set up Ubuntu

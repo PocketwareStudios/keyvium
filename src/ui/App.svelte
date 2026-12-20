@@ -318,7 +318,7 @@
 	{#if !trusted}
 		<box gap={8} padding={12} radius={8} background="#F5A62338">
 			<text weight="semibold">Accessibility permission needed</text>
-			<text>Turn on Keyvium in System Settings › Privacy & Security › Accessibility. Capture starts by itself once it is on.</text>
+			<text>Turn on Keyvium in System Settings › Privacy & Security › Accessibility (some macOS 27 versions call it Device Control and Data Access). Capture starts by itself once it is on.</text>
 			<box direction="row">
 				<button onclick={() => native.requestTrust()}>Open the permission prompt</button>
 			</box>
