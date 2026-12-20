@@ -16,6 +16,7 @@ export const BONJOUR_TYPE = '_keyvium._tcp';
 /** Input for the agent, applied in order: the same commands as linux/uinput.c, positions as 0..1. */
 export type RemoteInput =
 	| ['a', number, number] // pointer to x, y as fractions of the remote desktop
+	| ['m', number, number] // push by dx, dy against an edge it is held at (opens hidden docks); older agents ignore it
 	| ['b', number, 0 | 1] // button 0 left, 1 right, 2 middle, 3 back, 4 forward; up / down
 	| ['w', number, number] // wheel dy, dx in 1/120 notches; positive = up / right
 	| ['k', number, 0 | 1]; // evdev key code; up / down

@@ -156,6 +156,9 @@ function apply(ev: RemoteInput) {
 		case 'a':
 			ui.moveTo(ev[1], ev[2]);
 			return;
+		case 'm':
+			ui.move(ev[1], ev[2]);
+			return;
 		case 'b': {
 			const b = ev[1] as Button;
 			if (!(b >= 0 && b <= 4)) return;

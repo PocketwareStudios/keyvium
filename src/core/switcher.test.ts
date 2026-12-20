@@ -53,12 +53,20 @@ test('moves on the remote are clamped, and going back over the left edge returns
 	const s = setup();
 	s.handle([move(1469, 478, 5, 0)]);
 	let r = s.handle([move(1469, 478, 100, -2000)]);
-	assert.deepEqual(r.input, [['a', 101 / 1919, 0]]);
+	assert.deepEqual(r.input, [['a', 101 / 1919, 0], ['m', 0, -2000]]);
 	r = s.handle([move(1469, 478, -150, 539.5)]);
 	assert.equal(s.where, 'local');
 	assert.ok(r.left);
 	assert.equal(r.left.x, 1468);
 	assert.equal(r.left.y, 539.5 - 62);
+});
+
+test('pushing against a remote edge that leads nowhere is sent, only in the blocked direction', () => {
+	const s = setup();
+	s.handle([move(1469, 478, 5, 0)]);
+	s.handle([move(1469, 478, 900, 2000)]); // down to the bottom edge
+	assert.deepEqual(s.handle([move(1469, 478, 3, 20)]).input, [['a', 904 / 1919, 1], ['m', 0, 20]]);
+	assert.deepEqual(s.handle([move(1469, 478, 3, -20)]).input, [['a', 907 / 1919, 1059 / 1079]]);
 });
 
 test('keys and modifiers are mapped, ⌘ as Ctrl, repeats dropped', () => {

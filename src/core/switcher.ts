@@ -102,7 +102,9 @@ export class Switcher {
 		switch (e.type) {
 			case 'move': {
 				const from = { x: this.rx + this.place.x, y: this.ry + this.place.y };
-				const moved = move(this.agentScreens(), this.screens, from, e.dx * this.config.speed, e.dy * this.config.speed);
+				const dx = e.dx * this.config.speed;
+				const dy = e.dy * this.config.speed;
+				const moved = move(this.agentScreens(), this.screens, from, dx, dy);
 				this.at(moved.point);
 				if (moved.cross && !this.remoteButtons.size) {
 					result.input.push(...this.releaseAll());
@@ -111,6 +113,10 @@ export class Switcher {
 					return;
 				}
 				result.input.push(this.position());
+				// Held at an edge: the remote sees the push too (agent/src/authority.ts does the same).
+				const pushX = moved.point.x === from.x + dx ? 0 : dx;
+				const pushY = moved.point.y === from.y + dy ? 0 : dy;
+				if (pushX || pushY) result.input.push(['m', pushX, pushY]);
 				return;
 			}
 			case 'down':
