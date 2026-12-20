@@ -2,7 +2,7 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
-const SOCKET = GLib.build_filenamev([GLib.get_user_runtime_dir(), 'mister-net-mouse.sock']);
+const SOCKET = GLib.build_filenamev([GLib.get_user_runtime_dir(), 'keyvium.sock']);
 
 Gio._promisify(Gio.SocketClient.prototype, 'connect_async', 'connect_finish');
 Gio._promisify(Gio.DataInputStream.prototype, 'read_line_async', 'read_line_finish_utf8');

@@ -10,7 +10,7 @@ import { settingsIn } from '../../src/core/protocol.ts';
 import { ControlServer, serverAddress, type AgentState } from './control.ts';
 
 test('the window gets the state, then every change, and its commands arrive', async () => {
-	const dir = mkdtempSync(join(tmpdir(), 'mnm-'));
+	const dir = mkdtempSync(join(tmpdir(), 'keyvium-'));
 	const path = join(dir, 's');
 	const state: AgentState = { server: '', paired: false, connected: false, problem: '', pointer: 'here', settings: null, desktop: null, tray: true, devices: [], log: [] };
 	const got: unknown[] = [];

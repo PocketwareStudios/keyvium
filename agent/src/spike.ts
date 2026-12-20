@@ -5,7 +5,7 @@
 //   node agent/src/spike.ts --type "hello world"   also type this text (focus a text field first)
 //   node agent/src/spike.ts --click    also click the left button in the middle of the desktop
 //
-// Needs build/mnm-uinput (linux/build.sh) and access to /dev/uinput (linux/setup-uinput.sh).
+// Needs build/keyvium-uinput (linux/build.sh) and access to /dev/uinput (linux/setup-uinput.sh).
 import { parseArgs } from 'node:util';
 import { EV_ABS, EV_KEY, EV_REL, EventReader, type InputEvent } from './evdev.ts';
 import { textToKeys, KEY_LEFTSHIFT } from './keymap.ts';
@@ -21,7 +21,7 @@ const { values: opts } = parseArgs({
 
 const helper = findHelper();
 if (!helper) {
-	console.error('build/mnm-uinput is missing: run linux/build.sh (or set MNM_UINPUT)');
+	console.error('build/keyvium-uinput is missing: run linux/build.sh (or set KEYVIUM_UINPUT)');
 	process.exit(1);
 }
 

@@ -1,10 +1,10 @@
 #!/bin/sh
 # One-time setup to make this Ubuntu machine the authoritative one (asks for your password): installs
 # the udev rule that lets the desktop user read and grab the real keyboard and mouse. Applies at once.
-# Undo: sudo rm /etc/udev/rules.d/61-mister-net-mouse-capture.rules && sudo udevadm trigger
+# Undo: sudo rm /etc/udev/rules.d/61-keyvium-capture.rules && sudo udevadm trigger
 set -e
 cd "$(dirname "$0")"
-sudo install -m 644 61-mister-net-mouse-capture.rules /etc/udev/rules.d/61-mister-net-mouse-capture.rules
+sudo install -m 644 61-keyvium-capture.rules /etc/udev/rules.d/61-keyvium-capture.rules
 sudo udevadm control --reload-rules
 sudo udevadm trigger --action=change --subsystem-match=input
 sleep 1

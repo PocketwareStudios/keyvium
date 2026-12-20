@@ -1,4 +1,4 @@
-// The native side, installed by the macOS host before the bundle runs (Sources/MisterNetMouse/Bridge.swift).
+// The native side, installed by the macOS host before the bundle runs (Sources/Keyvium/main.swift).
 import type { InputEvent } from '../core/events.ts';
 import type { Seam } from '../core/placement.ts';
 import type { Point, Rect, Screen } from '../core/screens.ts';
@@ -58,11 +58,11 @@ interface NativeInput {
 }
 
 declare global {
-	var __mnm: NativeInput | undefined;
-	var __mnmEvents: ((batch: InputEvent[]) => void) | undefined;
-	var __mnmScreensChanged: (() => void) | undefined;
-	var __mnmMapDrag: ((x: number, y: number, magnet: number, done: boolean) => void) | undefined;
-	var __mnmPicked: ((index: number) => void) | undefined;
+	var __keyvium: NativeInput | undefined;
+	var __keyviumEvents: ((batch: InputEvent[]) => void) | undefined;
+	var __keyviumScreensChanged: (() => void) | undefined;
+	var __keyviumMapDrag: ((x: number, y: number, magnet: number, done: boolean) => void) | undefined;
+	var __keyviumPicked: ((index: number) => void) | undefined;
 }
 
 /** Stand-in when the bundle runs without the host (e.g. a future Linux UI): nothing is captured. */
@@ -83,7 +83,7 @@ const absent: NativeInput = {
 	setClipboard: () => {}
 };
 
-export const native: NativeInput = globalThis.__mnm ?? absent;
+export const native: NativeInput = globalThis.__keyvium ?? absent;
 
 /** The secure channel's primitives, or null without the host (no encryption, no link). */
 export function primitives(): Primitives | null {
@@ -112,19 +112,19 @@ export function newCode(): string {
 
 /** The screens in the map are dragged: to x, y, lining up within `magnet` pixels; `done` when let go. */
 export function onMapDrag(fn: (x: number, y: number, magnet: number, done: boolean) => void) {
-	globalThis.__mnmMapDrag = fn;
+	globalThis.__keyviumMapDrag = fn;
 }
 
 /** Opens a dropdown under the pointer; `picked` gets the index of the choice, if one is made. */
 export function pick(titles: string[], selected: number, picked: (index: number) => void) {
-	globalThis.__mnmPicked = picked;
+	globalThis.__keyviumPicked = picked;
 	native.showMenu(titles, selected);
 }
 
 export function onInput(fn: (batch: InputEvent[]) => void) {
-	globalThis.__mnmEvents = fn;
+	globalThis.__keyviumEvents = fn;
 }
 
 export function onScreensChanged(fn: () => void) {
-	globalThis.__mnmScreensChanged = fn;
+	globalThis.__keyviumScreensChanged = fn;
 }

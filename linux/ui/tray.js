@@ -53,7 +53,7 @@ function properties(id) {
 		case STATUS:
 			return { label: str(status.replace(/_/g, '__')), enabled: no }; // a single _ marks a shortcut key
 		case OPEN:
-			return { label: str('Open Mister Net Mouse') };
+			return { label: str('Open Keyvium') };
 		default:
 			return { type: str('separator') };
 	}
@@ -83,8 +83,8 @@ const menu = Gio.DBusExportedObject.wrapJSObject(MENU_XML, {
 
 const item = Gio.DBusExportedObject.wrapJSObject(ITEM_XML, {
 	Category: 'Hardware',
-	Id: 'mister-net-mouse',
-	Title: 'Mister Net Mouse',
+	Id: 'keyvium',
+	Title: 'Keyvium',
 	Status: 'Active',
 	IconName: 'input-mouse-symbolic',
 	Menu: MENU_PATH,

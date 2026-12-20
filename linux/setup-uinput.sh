@@ -12,8 +12,8 @@ if ! command -v xclip >/dev/null; then
 	echo "Installing xclip (apt), for clipboard sharing..."
 	sudo apt-get install -y xclip
 fi
-sudo install -m 644 60-mister-net-mouse.rules /etc/udev/rules.d/60-mister-net-mouse.rules
-echo uinput | sudo tee /etc/modules-load.d/mister-net-mouse.conf >/dev/null
+sudo install -m 644 60-keyvium.rules /etc/udev/rules.d/60-keyvium.rules
+echo uinput | sudo tee /etc/modules-load.d/keyvium.conf >/dev/null
 sudo modprobe uinput
 sudo udevadm control --reload-rules
 sudo udevadm trigger --action=change --subsystem-match=misc --sysname-match=uinput

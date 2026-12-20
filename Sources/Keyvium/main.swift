@@ -4,7 +4,7 @@ import JavaScriptCore
 import SvelteAppKit
 
 /// A menu bar app: a status item whose menu shows where the pointer is and opens the window, whose
-/// content is the Svelte bundle (dist/app.js, in the app's Resources, or the file named by MNM_JS).
+/// content is the Svelte bundle (dist/app.js, in the app's Resources, or the file named by KEYVIUM_JS).
 /// Closing the window keeps the app running; Quit is in the menu. No Dock icon (LSUIElement).
 ///
 /// `--snapshot <png>`: feeds a few made-up events (no permission needed), writes the window's
@@ -28,7 +28,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 			contentRect: NSRect(x: 0, y: 0, width: 500, height: 820),
 			styleMask: [.titled, .closable, .miniaturizable, .resizable],
 			backing: .buffered, defer: false)
-		window.title = "Mister Net Mouse"
+		window.title = "Keyvium"
 		window.isReleasedWhenClosed = false // closing only hides it: the app keeps running
 		window.center()
 		window.contentView = host.view
@@ -36,7 +36,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 		installShortcuts()
 
 		installBridge()
-		guard let url = Self.bundleURL() else { fatalError("app.js not found: run ./run.sh (or set MNM_JS)") }
+		guard let url = Self.bundleURL() else { fatalError("app.js not found: run ./run.sh (or set KEYVIUM_JS)") }
 		do { try host.load(contentsOf: url) } catch { fatalError("can't read \(url.path): \(error)") }
 
 		let args = CommandLine.arguments
@@ -63,18 +63,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 	private func installStatusItem() {
 		statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-		let image = NSImage(systemSymbolName: "computermouse", accessibilityDescription: "Mister Net Mouse")
+		let image = NSImage(systemSymbolName: "computermouse", accessibilityDescription: "Keyvium")
 		image?.isTemplate = true
 		statusItem.button?.image = image
 		let menu = NSMenu()
 		statusLine.isEnabled = false
 		menu.addItem(statusLine)
 		menu.addItem(.separator())
-		let open = NSMenuItem(title: "Open Mister Net Mouse", action: #selector(showWindow), keyEquivalent: "")
+		let open = NSMenuItem(title: "Open Keyvium", action: #selector(showWindow), keyEquivalent: "")
 		open.target = self
 		menu.addItem(open)
 		menu.addItem(.separator())
-		menu.addItem(NSMenuItem(title: "Quit Mister Net Mouse", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+		menu.addItem(NSMenuItem(title: "Quit Keyvium", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
 		statusItem.menu = menu
 	}
 
@@ -84,7 +84,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 		guard NSApp.mainMenu == nil else { return }
 		let menu = NSMenu()
 		menu.addItem(NSMenuItem(title: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w"))
-		menu.addItem(NSMenuItem(title: "Quit Mister Net Mouse", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+		menu.addItem(NSMenuItem(title: "Quit Keyvium", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
 		let item = NSMenuItem()
 		item.submenu = menu
 		NSApp.mainMenu = NSMenu()
@@ -93,10 +93,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 	/// The dropdown's choice, once its menu closes.
 	@objc private func picked(_ item: NSMenuItem) {
-		host.runtime.context.objectForKeyedSubscript("__mnmPicked")?.call(withArguments: [item.tag])
+		host.runtime.context.objectForKeyedSubscript("__keyviumPicked")?.call(withArguments: [item.tag])
 	}
 
-	/// `__mnm` for src/ui/host.ts, and the calls back into it.
+	/// `__keyvium` for src/ui/host.ts, and the calls back into it.
 	private func installBridge() {
 		let context = host.runtime.context
 		let tap = self.tap
@@ -114,7 +114,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 		// setStatus(text): the first line of the menu bar menu, e.g. "Pointer on ubuntu-imac".
 		let statusLine = self.statusLine
 		let setStatus: @convention(block) (String) -> Void = { text in statusLine.title = text }
-		// setMap(map): what the map of the screens shows; __mnmMapDrag(x, y, magnet, done) while dragging.
+		// setMap(map): what the map of the screens shows; __keyviumMapDrag(x, y, magnet, done) while dragging.
 		let setMap: @convention(block) ([String: Any]) -> Void = { [weak self] content in
 			guard let self else { return }
 			self.map.content = ScreenMap.Content(content)
@@ -124,12 +124,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 		native.setObject(CommandLine.arguments.contains("--snapshot"), forKeyedSubscript: "picture" as NSString)
 		native.setObject(setMap, forKeyedSubscript: "setMap" as NSString)
 		map.onDrag = { [weak context] x, y, magnet, done in
-			context?.objectForKeyedSubscript("__mnmMapDrag")?.call(withArguments: [x, y, magnet, done])
+			context?.objectForKeyedSubscript("__keyviumMapDrag")?.call(withArguments: [x, y, magnet, done])
 		}
 		// setTray(on): the menu bar item.
 		let setTray: @convention(block) (Bool) -> Void = { [weak self] on in self?.statusItem.isVisible = on }
 		native.setObject(setTray, forKeyedSubscript: "setTray" as NSString)
-		// showMenu(titles, selected): a dropdown under the pointer; __mnmPicked(index) if one is chosen.
+		// showMenu(titles, selected): a dropdown under the pointer; __keyviumPicked(index) if one is chosen.
 		let showMenu: @convention(block) ([String], Int) -> Void = { [weak self] titles, selected in
 			// Later: the menu runs its own event loop, which must not happen inside a call from JS.
 			DispatchQueue.main.async {
@@ -189,15 +189,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 		native.setObject(heartbeat, forKeyedSubscript: "heartbeat" as NSString)
 		native.setObject(inject, forKeyedSubscript: "inject" as NSString)
 		native.setObject(setStatus, forKeyedSubscript: "setStatus" as NSString)
-		context.setObject(native, forKeyedSubscript: "__mnm" as NSString)
+		context.setObject(native, forKeyedSubscript: "__keyvium" as NSString)
 
 		tap.onEvents = { [weak context] batch in
-			context?.objectForKeyedSubscript("__mnmEvents")?.call(withArguments: [batch])
+			context?.objectForKeyedSubscript("__keyviumEvents")?.call(withArguments: [batch])
 		}
 		NotificationCenter.default.addObserver(
 			forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
 		) { [weak context] _ in
-			context?.objectForKeyedSubscript("__mnmScreensChanged")?.call(withArguments: [])
+			context?.objectForKeyedSubscript("__keyviumScreensChanged")?.call(withArguments: [])
 		}
 	}
 
@@ -229,14 +229,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 	}
 
 	private static func bundleURL() -> URL? {
-		if let path = ProcessInfo.processInfo.environment["MNM_JS"] { return URL(fileURLWithPath: path) }
+		if let path = ProcessInfo.processInfo.environment["KEYVIUM_JS"] { return URL(fileURLWithPath: path) }
 		return Bundle.main.url(forResource: "app", withExtension: "js")
 	}
 }
 
-// Opened from Finder or `open`: no terminal, so console output goes to ~/Library/Logs/MisterNetMouse.log.
+// Opened from Finder or `open`: no terminal, so console output goes to ~/Library/Logs/Keyvium.log.
 if isatty(STDOUT_FILENO) == 0 {
-	let log = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/MisterNetMouse.log").path
+	let log = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/Keyvium.log").path
 	freopen(log, "w", stdout)
 	freopen(log, "a", stderr)
 	setvbuf(stdout, nil, _IOLBF, 0)

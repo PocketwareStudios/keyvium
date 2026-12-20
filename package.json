@@ -1,5 +1,8 @@
 {
-	"name": "mister-net-mouse",
+	"name": "keyvium",
+	"version": "0.1.0",
+	"description": "Share one mouse, keyboard and clipboard between a Mac and an Ubuntu computer",
+	"license": "MIT",
 	"private": true,
 	"type": "module",
 	"scripts": {
@@ -9,7 +12,7 @@
 		"spike": "node --experimental-strip-types --no-warnings agent/src/spike.ts"
 	},
 	"dependencies": {
-		"svelte-appkit": "link:../../github/svelte-appkit/packages/svelte-appkit"
+		"svelte-appkit": "link:../svelte-appkit/packages/svelte-appkit"
 	},
 	"devDependencies": {
 		"@sveltejs/vite-plugin-svelte": "^7.3.3",

@@ -15,7 +15,7 @@
 	const SIDES: Edge[] = ['left', 'right', 'top', 'bottom'];
 
 	// Settings, kept between launches.
-	const saved = JSON.parse(localStorage.getItem('mnm.settings') ?? '{}');
+	const saved = JSON.parse(localStorage.getItem('keyvium.settings') ?? '{}');
 	// Where the Ubuntu desktop was dragged to. Before that, a side (all there was before the map).
 	const side: Edge = SIDES.includes(saved.side) ? saved.side : 'right';
 	let dragged = $state<Point | undefined>(pointIn(saved.place));
@@ -29,12 +29,12 @@
 	let agentName = $state<string>(saved.agentName ?? 'Ubuntu');
 	// The pairing code is the key to the encrypted link: a stored code from before encryption (6 digits)
 	// is replaced by a strong one.
-	const storedCode = localStorage.getItem('mnm.code') ?? '';
+	const storedCode = localStorage.getItem('keyvium.code') ?? '';
 	let code = $state<string>(strongCode(storedCode) ? storedCode : newCode());
 	$effect(() => {
-		localStorage.setItem('mnm.settings', JSON.stringify({ side, place: dragged, agentScreens, cmdAsCtrl, authority, clip: shareClip, tray, agentName }));
+		localStorage.setItem('keyvium.settings', JSON.stringify({ side, place: dragged, agentScreens, cmdAsCtrl, authority, clip: shareClip, tray, agentName }));
 		native.setTray(tray);
-		localStorage.setItem('mnm.code', code);
+		localStorage.setItem('keyvium.code', code);
 		switcher.config.cmdAsCtrl = cmdAsCtrl;
 		receiver.cmdAsCtrl = cmdAsCtrl;
 	});
@@ -90,7 +90,7 @@
 	});
 
 	const crypto = primitives();
-	if (!crypto) throw new Error('Mister Net Mouse needs its macOS host (CryptoKit) for the encrypted link');
+	if (!crypto) throw new Error('Keyvium needs its macOS host (CryptoKit) for the encrypted link');
 	const link = new Link(DEFAULT_PORT, crypto, () => code, () => ({ authority, place, screens, clip: shareClip, cmdAsCtrl }), {
 		listening: (port, addresses) => (listening = `port ${port} on ${addresses.join(', ') || 'no network'}`),
 		message: (m) => fromAgent(m),
@@ -113,7 +113,7 @@
 			}
 		},
 		error: (message) => (notice = message)
-	}, 'Mister Net Mouse');
+	}, 'Keyvium');
 
 	function send(message: MacMessage) {
 		link.send(message);
@@ -307,7 +307,7 @@
 
 <box gap={14} padding={20} grow>
 	<box gap={2}>
-		<text size={22} weight="bold">Mister Net Mouse</text>
+		<text size={22} weight="bold">Keyvium</text>
 		<text color="secondary"
 			>{authority === 'mac'
 				? 'Push the pointer over the blue edge in the map to use the Ubuntu machine. ⌃⌥⌘Esc always brings it back.'
@@ -318,7 +318,7 @@
 	{#if !trusted}
 		<box gap={8} padding={12} radius={8} background="#F5A62338">
 			<text weight="semibold">Accessibility permission needed</text>
-			<text>Turn on Mister Net Mouse in System Settings › Privacy & Security › Accessibility. Capture starts by itself once it is on.</text>
+			<text>Turn on Keyvium in System Settings › Privacy & Security › Accessibility. Capture starts by itself once it is on.</text>
 			<box direction="row">
 				<button onclick={() => native.requestTrust()}>Open the permission prompt</button>
 			</box>
@@ -348,7 +348,7 @@
 
 	<box gap={6}>
 		<text weight="semibold">Screens</text>
-		<!-- The host puts the map here: Sources/MisterNetMouse/ScreenMap.swift. -->
+		<!-- The host puts the map here: Sources/Keyvium/ScreenMap.swift. -->
 		<img alt="screen-map" height={190} />
 		<text color="secondary"
 			>{agentScreens.length

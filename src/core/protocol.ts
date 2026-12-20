@@ -11,7 +11,7 @@ import type { Point, Rect } from './screens.ts';
 
 export const PROTOCOL_VERSION = 4;
 export const DEFAULT_PORT = 24801;
-export const BONJOUR_TYPE = '_mnm._tcp';
+export const BONJOUR_TYPE = '_keyvium._tcp';
 
 /** Input for the agent, applied in order: the same commands as linux/uinput.c, positions as 0..1. */
 export type RemoteInput =

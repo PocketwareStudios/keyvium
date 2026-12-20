@@ -2,13 +2,13 @@
 // so the agent grabs the real mouse and drives the pointer itself (absolute positions through the
 // virtual tablet): it always knows where it is, and sees when it is pushed over an edge shared with the Mac.
 // Then the keyboard is grabbed too, and everything goes to the Mac until the Mac sends it back.
-// Pure logic: main.ts wires it to mnm-capture, mnm-uinput and the socket.
+// Pure logic: main.ts wires it to keyvium-capture, keyvium-uinput and the socket.
 import { bounds, move, onScreen, shift } from '../../src/core/placement.ts';
 import type { AgentInput } from '../../src/core/protocol.ts';
 import type { Point, Rect } from '../../src/core/screens.ts';
 import { PointerAccel } from './accel.ts';
 
-/** Lines from mnm-capture, parsed. */
+/** Lines from keyvium-capture, parsed. */
 export type Captured =
 	| { kind: 'move'; dx: number; dy: number; t?: number } // t: event time in ms
 	| { kind: 'wheel'; dy: number; dx: number }

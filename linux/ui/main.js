@@ -11,8 +11,8 @@ import System from 'system';
 import { AgentLine, macName } from './agent-line.js';
 import { ScreenMap } from './screen-map.js';
 
-const APP_ID = 'com.pocketwarestudios.MisterNetMouse';
-const SERVICE = 'mister-net-mouse-agent.service';
+const APP_ID = 'com.pocketwarestudios.Keyvium';
+const SERVICE = 'keyvium-agent.service';
 
 /** A dropdown row; show(ids, names, id) sets the list and the choice. */
 function dropdownRow(title, subtitle, onPick) {
@@ -106,7 +106,7 @@ function build(app) {
 	for (const g of [statusGroup, screens, settings, local, connection, logGroup]) page.add(g);
 	const view = new Adw.ToolbarView({ content: page });
 	view.add_top_bar(new Adw.HeaderBar());
-	const window = new Adw.ApplicationWindow({ application: app, title: 'Mister Net Mouse', default_width: 600, default_height: 860, content: view });
+	const window = new Adw.ApplicationWindow({ application: app, title: 'Keyvium', default_width: 600, default_height: 860, content: view });
 
 	let savedServer = null;
 	function show(s) {

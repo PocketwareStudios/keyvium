@@ -1,0 +1,17 @@
+# systemd user service for the Keyvium agent. Install (no sudo):
+#   mkdir -p ~/.config/systemd/user
+#   cp ~/.local/share/keyvium/linux/keyvium-agent.service ~/.config/systemd/user/
+#   systemctl --user daemon-reload && systemctl --user enable --now keyvium-agent
+# Run main.js once with --server and --code first: they are saved to ~/.config/keyvium/agent.json.
+[Unit]
+Description=Keyvium agent (input from the Mac)
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+ExecStart=%h/.local/share/keyvium/linux/node.sh agent/agent/src/main.js
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=graphical-session.target

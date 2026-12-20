@@ -1,10 +1,10 @@
-// mnm-uinput: creates three virtual input devices through /dev/uinput and replays commands read
-// from stdin, one per line. The Mister Net Mouse agent (agent/src/uinput.ts) drives it.
+// keyvium-uinput: creates three virtual input devices through /dev/uinput and replays commands read
+// from stdin, one per line. The Keyvium agent (agent/src/uinput.ts) drives it.
 //
 // Devices (what GNOME/libinput sees, on Wayland and X11 alike):
-//   "Mister Net Mouse keyboard"  every key up to KEY_MICMUTE
-//   "Mister Net Mouse pointer"   relative motion, buttons, wheel (hi-res)
-//   "Mister Net Mouse tablet"    absolute position 0..65535 over the desktop, to enter at a spot
+//   "Keyvium keyboard"  every key up to KEY_MICMUTE
+//   "Keyvium pointer"   relative motion, buttons, wheel (hi-res)
+//   "Keyvium tablet"    absolute position 0..65535 over the desktop, to enter at a spot
 //
 // Commands (integers):
 //   m <dx> <dy>       move by dx, dy (relative)
@@ -17,7 +17,7 @@
 // Prints "ready keyboard=<node> pointer=<node> tablet=<node>" once the devices exist, then "ok"
 // after each command line when started with --ack (for tests). Errors go to stderr.
 //
-// Build: gcc -O2 -Wall -o build/mnm-uinput linux/uinput.c
+// Build: gcc -O2 -Wall -o build/keyvium-uinput linux/uinput.c
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/uinput.h>
@@ -31,7 +31,7 @@
 #define ABS_MAX_VALUE 65535
 
 static void die(const char *what) {
-	fprintf(stderr, "mnm-uinput: %s: %s\n", what, strerror(errno));
+	fprintf(stderr, "keyvium-uinput: %s: %s\n", what, strerror(errno));
 	exit(1);
 }
 
@@ -70,7 +70,7 @@ static int make_keyboard(void) {
 	if (ioctl(fd, UI_SET_EVBIT, EV_KEY) < 0) die("UI_SET_EVBIT");
 	if (ioctl(fd, UI_SET_EVBIT, EV_REP) < 0) die("UI_SET_EVBIT");
 	for (int k = KEY_ESC; k <= KEY_MICMUTE; k++) ioctl(fd, UI_SET_KEYBIT, k);
-	create(fd, "Mister Net Mouse keyboard", 1);
+	create(fd, "Keyvium keyboard", 1);
 	return fd;
 }
 
@@ -82,7 +82,7 @@ static int make_pointer(void) {
 	int rels[] = {REL_X, REL_Y, REL_WHEEL, REL_HWHEEL, REL_WHEEL_HI_RES, REL_HWHEEL_HI_RES};
 	for (unsigned i = 0; i < sizeof rels / sizeof rels[0]; i++) ioctl(fd, UI_SET_RELBIT, rels[i]);
 	ioctl(fd, UI_SET_PROPBIT, INPUT_PROP_POINTER);
-	create(fd, "Mister Net Mouse pointer", 2);
+	create(fd, "Keyvium pointer", 2);
 	return fd;
 }
 
@@ -100,7 +100,7 @@ static int make_tablet(void) {
 		if (ioctl(fd, UI_ABS_SETUP, &abs) < 0) die("UI_ABS_SETUP");
 	}
 	ioctl(fd, UI_SET_PROPBIT, INPUT_PROP_POINTER);
-	create(fd, "Mister Net Mouse tablet", 3);
+	create(fd, "Keyvium tablet", 3);
 	return fd;
 }
 
@@ -162,12 +162,12 @@ int main(int argc, char **argv) {
 			sync_(tablet);
 			break;
 		case 'b':
-			if (a < 0 || a >= BUTTON_COUNT) { fprintf(stderr, "mnm-uinput: no button %d\n", a); break; }
+			if (a < 0 || a >= BUTTON_COUNT) { fprintf(stderr, "keyvium-uinput: no button %d\n", a); break; }
 			emit(pointer, EV_KEY, BUTTONS[a], b ? 1 : 0);
 			sync_(pointer);
 			break;
 		case 'k':
-			if (a < KEY_ESC || a > KEY_MICMUTE) { fprintf(stderr, "mnm-uinput: no key %d\n", a); break; }
+			if (a < KEY_ESC || a > KEY_MICMUTE) { fprintf(stderr, "keyvium-uinput: no key %d\n", a); break; }
 			emit(keyboard, EV_KEY, a, b);
 			sync_(keyboard);
 			break;
@@ -187,7 +187,7 @@ int main(int argc, char **argv) {
 		case 'q':
 			goto done;
 		default:
-			fprintf(stderr, "mnm-uinput: unknown command %c\n", cmd);
+			fprintf(stderr, "keyvium-uinput: unknown command %c\n", cmd);
 		}
 		if (ack) { printf("ok\n"); fflush(stdout); }
 	}

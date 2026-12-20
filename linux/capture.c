@@ -1,9 +1,9 @@
-// mnm-capture: reads the real keyboards and mice (/dev/input/event*), and grabs them (EVIOCGRAB) on
+// keyvium-capture: reads the real keyboards and mice (/dev/input/event*), and grabs them (EVIOCGRAB) on
 // command so GNOME stops seeing them. The agent (agent/src/capture.ts) drives it when this machine is
-// the authoritative one. Our own virtual devices ("Mister Net Mouse …") are skipped.
+// the authoritative one. Our own virtual devices ("Keyvium …") are skipped.
 //
 // Commands on stdin, one per line:
-//   gm <0|1>   grab the mice (the agent then drives GNOME's pointer itself, through mnm-uinput)
+//   gm <0|1>   grab the mice (the agent then drives GNOME's pointer itself, through keyvium-uinput)
 //   gk <0|1>   grab the keyboards (while the pointer is on the Mac)
 //   h          heartbeat: without a command for 2 s, every grab is released (a stuck agent can't
 //              keep the machine's input). End of input (agent gone) exits, which releases them too.
@@ -57,7 +57,7 @@ static void set_grab(struct device *d) {
 	int want = (d->mouse && want_mouse) || (d->keyboard && want_keyboard);
 	if (want == d->grabbed) return;
 	if (ioctl(d->fd, EVIOCGRAB, want ? (void *)1 : (void *)0) == 0) d->grabbed = want;
-	else fprintf(stderr, "mnm-capture: grab %s: %s\n", d->node, strerror(errno));
+	else fprintf(stderr, "keyvium-capture: grab %s: %s\n", d->node, strerror(errno));
 }
 
 static void grab_all(void) {
@@ -82,7 +82,7 @@ static void add(const char *node) {
 	ioctl(fd, EVIOCGBIT(EV_REL, sizeof rel), rel);
 	int mouse = TEST(EV_REL, ev) && TEST(REL_X, rel) && TEST(REL_Y, rel) && TEST(BTN_LEFT, key);
 	int keyboard = TEST(EV_KEY, ev) && TEST(KEY_A, key) && TEST(KEY_Z, key) && TEST(KEY_SPACE, key);
-	if (strncmp(name, "Mister Net Mouse", 16) == 0 || (!mouse && !keyboard)) {
+	if (strncmp(name, "Keyvium", 7) == 0 || (!mouse && !keyboard)) {
 		close(fd);
 		return;
 	}

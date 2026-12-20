@@ -1,17 +1,17 @@
-// Drives linux/uinput.c (build/mnm-uinput): three virtual devices, one command per line on its stdin.
+// Drives linux/uinput.c (build/keyvium-uinput): three virtual devices, one command per line on its stdin.
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 
-/** build/mnm-uinput, found by going up from this file: agent/src/ in the repo, agent/agent/src/ once deployed. */
+/** build/keyvium-uinput, found by going up from this file: agent/src/ in the repo, agent/agent/src/ once deployed. */
 export function findHelper(): string | undefined {
-	if (process.env.MNM_UINPUT) return process.env.MNM_UINPUT;
+	if (process.env.KEYVIUM_UINPUT) return process.env.KEYVIUM_UINPUT;
 	let dir = dirname(fileURLToPath(import.meta.url));
 	for (let i = 0; i < 4; i++) {
 		dir = dirname(dir);
-		const candidate = join(dir, 'build', 'mnm-uinput');
+		const candidate = join(dir, 'build', 'keyvium-uinput');
 		if (existsSync(candidate)) return candidate;
 	}
 }
@@ -43,13 +43,13 @@ export class Uinput {
 		return new Promise((resolve, reject) => {
 			const lines = createInterface({ input: child.stdout });
 			child.on('error', reject);
-			child.on('close', (code) => reject(new Error(stderr.trim() || `mnm-uinput exited (${code})`)));
+			child.on('close', (code) => reject(new Error(stderr.trim() || `keyvium-uinput exited (${code})`)));
 			lines.once('line', (line) => {
 				const m = /^ready keyboard=(\S+) pointer=(\S+) tablet=(\S+)$/.exec(line);
-				if (!m) return reject(new Error(`mnm-uinput: unexpected "${line}"`));
+				if (!m) return reject(new Error(`keyvium-uinput: unexpected "${line}"`));
 				child.removeAllListeners('close');
 				child.on('close', (code) => {
-					if (code) console.error(`mnm-uinput exited (${code}): ${stderr.trim()}`);
+					if (code) console.error(`keyvium-uinput exited (${code}): ${stderr.trim()}`);
 				});
 				resolve(new Uinput(child, { keyboard: m[1], pointer: m[2], tablet: m[3] }));
 			});

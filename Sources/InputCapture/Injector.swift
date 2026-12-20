@@ -7,7 +7,7 @@ import CoreGraphics
 /// Every event carries `marker` in its source user data, so `InputTap` lets it through without
 /// recording it: our own injections never loop back to the other computer.
 public final class Injector {
-	public static let marker: Int64 = 0x4D_4E4D // "MNM"
+	public static let marker: Int64 = 0x4B_564D // "KVM"
 
 	private let source = CGEventSource(stateID: .hidSystemState)
 	private var position = CGPoint.zero

@@ -13,11 +13,11 @@
 // hello) proves it to the Mac, the Mac's welcome proves it to the agent. Fresh ephemeral keys give
 // every connection new keys (forward secrecy). Like Noise NNpsk0, without a library.
 //
-// The primitives come from CryptoKit on the Mac (Sources/MisterNetMouse/Crypto.swift) and from
+// The primitives come from CryptoKit on the Mac (Sources/InputCapture/Crypto.swift) and from
 // node:crypto in the agent (agent/src/node-crypto.ts). Binary values are base64 strings.
 
 export const SECURE_VERSION = 4;
-const LABEL = 'mister-net-mouse/3';
+const LABEL = 'keyvium/3';
 
 export interface Primitives {
 	/** A new X25519 key pair (raw 32-byte keys, base64). */

@@ -3,7 +3,7 @@
 // GNOME (Mutter) gives Wayland clipboard access only to the focused window, but it bridges the
 // clipboard to Xwayland, where any X client may read and own it. So xclip is the first choice: no
 // window, no focus change. wl-paste / wl-copy (wl-clipboard) is the fallback; on GNOME it briefly
-// opens a surface to get focus. MNM_CLIPBOARD=xclip|wl forces one.
+// opens a surface to get focus. KEYVIUM_CLIPBOARD=xclip|wl forces one.
 //
 // The systemd user service may start before GNOME exports DISPLAY and XAUTHORITY to it, so they are
 // found here when missing: Xwayland is :0, its cookie is /run/user/<uid>/.mutter-Xwaylandauth.*.
@@ -44,7 +44,7 @@ export class Clipboard {
 	/** The tool in use; looked for again while there is none, so installing xclip needs no restart. */
 	get tool(): Tool | null {
 		if (this.found) return this.found;
-		const forced = process.env.MNM_CLIPBOARD;
+		const forced = process.env.KEYVIUM_CLIPBOARD;
 		if (forced === 'xclip' || forced === 'wl') this.found = forced;
 		else if (has('xclip')) this.found = 'xclip';
 		else if (has('wl-paste') && has('wl-copy')) this.found = 'wl';

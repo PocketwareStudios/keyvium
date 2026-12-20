@@ -1,6 +1,6 @@
 // Reads struct input_event records from /dev/input/eventN (64-bit Linux: 24 bytes each), to check
 // what the kernel delivered from our own virtual devices. Needs read access to the node (the udev rule
-// in linux/60-mister-net-mouse.rules grants it for "Mister Net Mouse *" devices).
+// in linux/60-keyvium.rules grants it for "Keyvium *" devices).
 import { open, type FileHandle } from 'node:fs/promises';
 
 export const EV_SYN = 0;

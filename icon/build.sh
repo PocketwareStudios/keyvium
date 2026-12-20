@@ -4,8 +4,8 @@ set -e
 cd "$(dirname "$0")"
 SET="$(mktemp -d)/AppIcon.iconset"
 mkdir "$SET"
-# The Mac's icon shape is 824/1024 of the canvas; the drawing's is 464/512.
-sed 's/viewBox="0 0 512 512"/viewBox="-32.3 -32.3 576.6 576.6"/' icon.svg > "$SET/../mac.svg"
+# The Mac's icon shape is 824/1024 of the canvas; the drawing fills it.
+sed 's/viewBox="0 0 512 512"/viewBox="-62.1 -62.1 636.2 636.2"/' icon.svg > "$SET/../mac.svg"
 swiftc -o "$SET/../render" render.swift
 for s in 16 32 128 256 512; do
 	"$SET/../render" "$SET/../mac.svg" $s "$SET/icon_${s}x${s}.png"

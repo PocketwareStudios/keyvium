@@ -9,8 +9,8 @@ importers:
   .:
     dependencies:
       svelte-appkit:
-        specifier: link:../../github/svelte-appkit/packages/svelte-appkit
-        version: link:../../github/svelte-appkit/packages/svelte-appkit
+        specifier: link:../svelte-appkit/packages/svelte-appkit
+        version: link:../svelte-appkit/packages/svelte-appkit
     devDependencies:
       '@sveltejs/vite-plugin-svelte':
         specifier: ^7.3.3

@@ -1,4 +1,4 @@
-// Drives linux/capture.c (build/mnm-capture): the real keyboards and mice, read and grabbed on demand.
+// Drives linux/capture.c (build/keyvium-capture): the real keyboards and mice, read and grabbed on demand.
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -19,7 +19,7 @@ export class Capture {
 	constructor(helper: string, on: CaptureEvents) {
 		this.child = spawn(helper, [], { stdio: ['pipe', 'pipe', 'pipe'] });
 		this.child.stderr.on('data', (d) => process.stderr.write(d));
-		this.child.on('exit', (code) => console.error(`mnm-capture exited (${code})`));
+		this.child.on('exit', (code) => console.error(`keyvium-capture exited (${code})`));
 		createInterface({ input: this.child.stdout }).on('line', (line) => {
 			const [kind, ...rest] = line.split(' ');
 			const n = rest.map(Number);
@@ -41,9 +41,9 @@ export class Capture {
 		});
 	}
 
-	/** mnm-capture next to mnm-uinput. */
+	/** keyvium-capture next to keyvium-uinput. */
 	static helperNextTo(uinputHelper: string): string | undefined {
-		const p = join(dirname(uinputHelper), 'mnm-capture');
+		const p = join(dirname(uinputHelper), 'keyvium-capture');
 		return existsSync(p) ? p : undefined;
 	}
 

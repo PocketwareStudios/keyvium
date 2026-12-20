@@ -2,7 +2,7 @@ node_modules/
 dist/
 .build/
 build/
-Sources/MisterNetMouse/Resources/app.js
+Sources/Keyvium/Resources/app.js
 *.xcodeproj/
 .DS_Store
 .env

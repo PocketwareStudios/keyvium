@@ -1,12 +1,12 @@
 // The Ubuntu agent: connects to the Mac app's WebSocket server. Two roles, chosen in the Mac app:
 //  - the Mac is authoritative: replays the Mac's input here through uinput;
 //  - this machine is authoritative: reads and grabs the real mouse (and the keyboard while the pointer
-//    is on the Mac) through mnm-capture, drives GNOME's pointer itself, and sends input to the Mac
+//    is on the Mac) through keyvium-capture, drives GNOME's pointer itself, and sends input to the Mac
 //    once the pointer goes over the edge facing it.
 //
 //   node agent/agent/src/main.js --server ws://MacBook.local:24801 --code <code from the Mac app>
 //
-// --server and --code are saved to ~/.config/mister-net-mouse/agent.json, so later runs (and the
+// --server and --code are saved to ~/.config/keyvium/agent.json, so later runs (and the
 // systemd user service) need no flags. Reconnects every 2 s while the Mac is away. The window
 // (linux/ui/main.js) shows the state and changes the settings through a local socket (control.ts),
 // and can set the Mac's address and the code too: without them the agent waits.
@@ -52,7 +52,7 @@ interface Config {
 	tray?: boolean;
 }
 
-const configDir = join(process.env.XDG_CONFIG_HOME ?? join(homedir(), '.config'), 'mister-net-mouse');
+const configDir = join(process.env.XDG_CONFIG_HOME ?? join(homedir(), '.config'), 'keyvium');
 const configFile = join(configDir, 'agent.json');
 
 function loadConfig(): Config {
@@ -120,7 +120,7 @@ function problem(text: string) {
 
 const helper = findHelper();
 if (!helper) {
-	console.error('build/mnm-uinput is missing: run linux/build.sh (or set MNM_UINPUT)');
+	console.error('build/keyvium-uinput is missing: run linux/build.sh (or set KEYVIUM_UINPUT)');
 	process.exit(1);
 }
 const tray = new Tray(join(dirname(helper), '../linux/ui/tray.js'));
@@ -272,7 +272,7 @@ function setRole(settings: Settings) {
 		if (!capture) {
 			const path = Capture.helperNextTo(helper!);
 			if (!path) {
-				say('build/mnm-capture is missing: run linux/build.sh', true);
+				say('build/keyvium-capture is missing: run linux/build.sh', true);
 				role = 'mac';
 				return;
 			}
@@ -298,7 +298,7 @@ function setRole(settings: Settings) {
 					}
 				},
 				watchdog: () => {
-					console.error('mnm-capture released the grabs (no heartbeat): taking them again');
+					console.error('keyvium-capture released the grabs (no heartbeat): taking them again');
 					const r = authority.forceLocal();
 					run(r);
 					send({ t: 'released' });
@@ -390,7 +390,7 @@ function connect() {
 		if (welcomed) say(`disconnected${reason ? `: ${reason}` : closeCode ? ` (${closeCode})` : ''}`);
 		else if (closeCode === 4001) problem('The Mac refused the pairing code: copy it again from the Mac app.');
 		else if (closeCode >= 4000) problem(`Refused by the Mac: ${reason}`);
-		else problem(`Can't reach the Mac at ${server}: is it awake, with Mister Net Mouse open?`);
+		else problem(`Can't reach the Mac at ${server}: is it awake, with Keyvium open?`);
 		control.changed();
 		// A wrong code won't get better by itself: try less often.
 		retry = setTimeout(connect, closeCode === 4001 ? 30_000 : RECONNECT_MS);

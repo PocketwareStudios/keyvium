@@ -6,9 +6,9 @@
 # so the Accessibility permission carries over.
 set -e
 cd "$(dirname "$0")/.."
-LABEL=com.pocketwarestudios.mister-net-mouse
+LABEL=com.pocketwarestudios.keyvium
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
-DEST="$HOME/Applications/Mister Net Mouse.app"
+DEST="$HOME/Applications/Keyvium.app"
 DOMAIN="gui/$(id -u)"
 
 launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null || true
@@ -18,11 +18,11 @@ if [ "$1" = "--remove" ]; then
 	exit 0
 fi
 
-[ -d "build/Mister Net Mouse.app" ] || { echo "Build it first: ./run.sh"; exit 1; }
-pkill -x MisterNetMouse 2>/dev/null || true
+[ -d "build/Keyvium.app" ] || { echo "Build it first: ./run.sh"; exit 1; }
+pkill -x Keyvium 2>/dev/null || true
 mkdir -p "$HOME/Applications" "$HOME/Library/LaunchAgents"
 rm -rf "$DEST"
-cp -R "build/Mister Net Mouse.app" "$DEST"
+cp -R "build/Keyvium.app" "$DEST"
 
 cat > "$PLIST" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -33,7 +33,7 @@ cat > "$PLIST" <<PLIST
 	<string>$LABEL</string>
 	<key>ProgramArguments</key>
 	<array>
-		<string>$DEST/Contents/MacOS/MisterNetMouse</string>
+		<string>$DEST/Contents/MacOS/Keyvium</string>
 		<string>--hidden</string>
 	</array>
 	<key>RunAtLoad</key>

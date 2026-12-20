@@ -39,7 +39,7 @@ export interface ControlEvents {
 const MAX_LINE = 64 * 1024;
 
 export function controlPath(): string {
-	return join(process.env.XDG_RUNTIME_DIR ?? tmpdir(), 'mister-net-mouse.sock');
+	return join(process.env.XDG_RUNTIME_DIR ?? tmpdir(), 'keyvium.sock');
 }
 
 export class ControlServer {

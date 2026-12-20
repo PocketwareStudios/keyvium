@@ -2,17 +2,17 @@
 import PackageDescription
 
 let package = Package(
-	name: "MisterNetMouse",
+	name: "Keyvium",
 	platforms: [.macOS(.v14)],
 	dependencies: [
 		// The svelte-appkit checkout.
-		.package(path: "../../github/svelte-appkit")
+		.package(path: "../svelte-appkit")
 	],
 	targets: [
 		// Event tap and display list: no UI, no JavaScript.
 		.target(name: "InputCapture", swiftSettings: [.swiftLanguageMode(.v5)]),
 		.executableTarget(
-			name: "MisterNetMouse",
+			name: "Keyvium",
 			dependencies: ["InputCapture", .product(name: "SvelteAppKit", package: "svelte-appkit")],
 			swiftSettings: [.swiftLanguageMode(.v5)]
 		)
