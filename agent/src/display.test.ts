@@ -26,6 +26,21 @@ test('the iMac 2019 with an ultrawide on its right: both monitors are found', ()
 	assert.equal(push(2000, 1439), undefined); // the ultrawide, left of the Mac
 });
 
+test('pushing against an edge that leads nowhere reaches GNOME, for its hidden dock', () => {
+	const a = new Authority();
+	a.monitors = [
+		{ x: 0, y: 0, width: 1920, height: 1080 },
+		{ x: 1920, y: 0, width: 5120, height: 1440 }
+	];
+	const pushed = (x: number, y: number, dx: number, dy: number) => {
+		a.pos = { x, y };
+		return a.handle([{ kind: 'move', dx, dy }]).local.filter((l) => l.kind === 'push');
+	};
+	assert.deepEqual(pushed(960, 1079, 3, 20), [{ kind: 'push', dx: 0, dy: 20 }]); // only the blocked direction
+	assert.deepEqual(pushed(960, 500, 3, 20), []);
+	assert.deepEqual(pushed(1919, 500, 20, 0), []); // on to the next monitor
+});
+
 test('two side-by-side monitors make one wide desktop', () => {
 	assert.deepEqual(
 		boundingDesktop([

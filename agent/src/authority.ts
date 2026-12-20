@@ -18,6 +18,7 @@ export type Captured =
 /** What to do on this machine. */
 export type Local =
 	| { kind: 'moveTo'; x: number; y: number } // fractions of the desktop, for the virtual tablet
+	| { kind: 'push'; dx: number; dy: number } // against an edge, as the mouse moved, for the virtual mouse
 	| { kind: 'button'; button: number; down: boolean }
 	| { kind: 'wheel'; dy: number; dx: number }
 	| { kind: 'key'; code: number; down: boolean };
@@ -110,6 +111,7 @@ export class Authority {
 			case 'move': {
 				const [dx, dy] = this.accel.apply(e.dx, e.dy, e.t);
 				const o = this.origin();
+				const from = this.pos;
 				const moved = move(this.monitors, shift(this.macScreens, { x: -o.x, y: -o.y }), this.pos, dx, dy);
 				this.pos = moved.point;
 				if (moved.cross && !this.buttons.size) {
@@ -119,6 +121,10 @@ export class Authority {
 					return;
 				}
 				r.local.push(this.moveTo());
+				// Held at an edge: GNOME sees the push itself, which opens hidden docks and hot corners. Not
+				// accelerated: libinput does that for the virtual mouse.
+				const push = { dx: moved.point.x === from.x + dx ? 0 : e.dx, dy: moved.point.y === from.y + dy ? 0 : e.dy };
+				if (push.dx || push.dy) r.local.push({ kind: 'push', ...push });
 				return;
 			}
 			case 'wheel':

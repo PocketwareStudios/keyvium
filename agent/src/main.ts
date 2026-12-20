@@ -219,6 +219,7 @@ function onCaptured(e: Captured) {
 function run(r: AuthorityResult) {
 	for (const l of r.local) {
 		if (l.kind === 'moveTo') ui.moveTo(l.x, l.y);
+		else if (l.kind === 'push') ui.move(l.dx, l.dy);
 		else if (l.kind === 'button') ui.button(l.button as Button, l.down);
 		else if (l.kind === 'wheel') ui.wheel(l.dy, l.dx);
 		else ui.key(l.code, l.down ? 'down' : 'up');
