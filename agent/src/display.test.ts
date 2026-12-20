@@ -1,13 +1,29 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { Authority } from './authority.ts';
 import { boundingDesktop, parseCurrentState } from './display.ts';
 
-test("the iMac 2019's 4K panel at 200% is a 1920×1080 desktop", () => {
+test('the iMac 2019 with an ultrawide on its right: both monitors are found', () => {
 	const text = readFileSync(new URL('../fixtures/ubuntu-imac-displayconfig.txt', import.meta.url), 'utf8');
 	const monitors = parseCurrentState(text);
-	assert.deepEqual(monitors, [{ connector: 'eDP-1', x: 0, y: 0, width: 1920, height: 1080, scale: 2 }]);
-	assert.deepEqual(boundingDesktop(monitors), { width: 1920, height: 1080, monitors: [{ x: 0, y: 0, width: 1920, height: 1080 }] });
+	assert.deepEqual(monitors, [
+		{ connector: 'eDP-1', x: 0, y: 0, width: 1920, height: 1080, scale: 2 },
+		{ connector: 'DP-3', x: 1920, y: 0, width: 5120, height: 1440, scale: 1 }
+	]);
+
+	// The Mac is under the middle of the ultrawide: only that screen's bottom edge leads to it.
+	const push = (x: number, y: number) => {
+		const a = new Authority();
+		a.monitors = monitors;
+		a.macScreens = [{ x: 0, y: 0, width: 1470, height: 956 }];
+		a.place = { x: -3745, y: -1440 };
+		a.pos = { x, y };
+		return a.handle([{ kind: 'move', dx: 0, dy: 50 }]).cross;
+	};
+	assert.deepEqual(push(4480, 1439), { x: 735, y: 1 });
+	assert.equal(push(960, 1079), undefined); // the iMac's own screen
+	assert.equal(push(2000, 1439), undefined); // the ultrawide, left of the Mac
 });
 
 test('two side-by-side monitors make one wide desktop', () => {

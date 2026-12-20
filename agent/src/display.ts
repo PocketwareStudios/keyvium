@@ -27,7 +27,8 @@ export function parseCurrentState(text: string): LogicalMonitor[] {
 		if (connector && current) modes.set(connector, { width: Number(current[1]), height: Number(current[2]) });
 	}
 	// Logical monitors: (x, y, scale, uint32 transform, primary, [('eDP-1', …)], props).
-	const logicalRe = /\((-?\d+), (-?\d+), ([\d.]+), uint32 (\d+), (?:true|false), \[\('([^']+)'/g;
+	// GVariant text names a type only in an array's first element: the next ones have no 'uint32'.
+	const logicalRe = /\((-?\d+), (-?\d+), ([\d.]+), (?:uint32 )?(\d+), (?:true|false), \[\('([^']+)'/g;
 	const result: LogicalMonitor[] = [];
 	for (const m of text.matchAll(logicalRe)) {
 		const mode = modes.get(m[5]);
